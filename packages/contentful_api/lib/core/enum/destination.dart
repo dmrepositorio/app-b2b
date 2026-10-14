@@ -1,0 +1,9 @@
+enum Destination {
+  EXTERNAL,
+  PRODUCT,
+  SEARCH,
+  CATEGORY,
+  BRAND,
+  PROMOTION,
+  PROMOTION_BY_COMPANY,
+}

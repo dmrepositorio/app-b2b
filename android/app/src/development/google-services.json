@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "79585383467",
+    "project_id": "forca-de-vendas-dev-ebe0a",
+    "storage_bucket": "forca-de-vendas-dev-ebe0a.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:79585383467:android:3581170de3fb71c407066e",
+        "android_client_info": {
+          "package_name": "br.com.jspecas.app.dev"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDXZsTKVCgNN5nDf9kjqDoLH0GWzDIc2_E"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:79585383467:android:ba357bef799dbf2907066e",
+        "android_client_info": {
+          "package_name": "com.jspecas.app.dev"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDXZsTKVCgNN5nDf9kjqDoLH0GWzDIc2_E"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

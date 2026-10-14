@@ -1,0 +1,334 @@
+// Dart imports:
+import 'dart:math';
+
+// Package imports:
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
+
+/// Rascunho de pedido guardado no aparelho.
+///
+/// Fica em banco separado do catálogo de propósito: apagar os dados baixados
+/// não pode levar junto pedido que o vendedor montou e ainda não enviou.
+class DraftOrder {
+  final String uuid;
+  final int? codparc;
+  final String? nomeparc;
+  final int? codtipvenda;
+  final String? pagamento;
+  final double frete;
+  final int codemp;
+  final int codvend;
+
+  /// Transportadora escolhida no pedido. Nula = a do cadastro do cliente,
+  /// que é o que o ERP usa quando ela não vai no envio.
+  final int? codparctransp;
+  final String? nometransp;
+
+  /// CIF/FOB da entrega escolhida (`C`, `F`, `S`, `R`), para o rodapé dizer
+  /// quem paga o frete. Nulo = sem escolha.
+  final String? ciffob;
+
+  /// Sobe a cada envio: é o que autoriza a API a refazer o pedido no ERP em
+  /// vez de devolver o que já existe.
+  final int revisao;
+
+  final DateTime atualizadoEm;
+  final List<DraftItem> itens;
+
+  const DraftOrder({
+    required this.uuid,
+    this.codparc,
+    this.nomeparc,
+    this.codtipvenda,
+    this.pagamento,
+    this.frete = 0,
+    required this.codemp,
+    required this.codvend,
+    this.codparctransp,
+    this.nometransp,
+    this.ciffob,
+    this.revisao = 0,
+    required this.atualizadoEm,
+    this.itens = const [],
+  });
+
+  double get totalItens =>
+      itens.fold(0.0, (soma, i) => soma + i.quantidade * i.valorUnitario);
+
+  bool get podeEnviar =>
+      codparc != null && codtipvenda != null && itens.isNotEmpty;
+}
+
+class DraftItem {
+  final int codprod;
+  final String descricao;
+  final String? referencia;
+  final int quantidade;
+
+  /// Preço já na tabela do cliente.
+  final double valorUnitario;
+
+  /// Preço da tabela base, de onde `valorUnitario` deriva. Guardado para
+  /// trocar de cliente recalcular sem voltar ao catálogo.
+  final double precoBase;
+
+  /// Múltiplo de venda do produto. O ERP recusa quantidade que não seja
+  /// múltipla, então os botões andam de tantos em tantos.
+  final int agrupamentoMinimo;
+
+  const DraftItem({
+    required this.codprod,
+    required this.descricao,
+    this.referencia,
+    required this.quantidade,
+    required this.valorUnitario,
+    this.precoBase = 0,
+    this.agrupamentoMinimo = 1,
+  });
+
+  double get total => quantidade * valorUnitario;
+
+  DraftItem comQuantidade(int nova) => _copia(quantidade: nova);
+
+  /// Repreça pela tabela do cliente: base x (1 + percentual/100), o mesmo
+  /// cálculo que o `SNK_PRECO` faz no ERP.
+  DraftItem comPercentual(double? percentual) => _copia(
+        valorUnitario: precoBase == 0
+            ? valorUnitario
+            : (percentual == null
+                ? precoBase
+                : precoBase * (1 + percentual / 100)),
+      );
+
+  DraftItem _copia({int? quantidade, double? valorUnitario}) => DraftItem(
+        codprod: codprod,
+        descricao: descricao,
+        referencia: referencia,
+        quantidade: quantidade ?? this.quantidade,
+        valorUnitario: valorUnitario ?? this.valorUnitario,
+        precoBase: precoBase,
+        agrupamentoMinimo: agrupamentoMinimo,
+      );
+}
+
+/// Onde os rascunhos ficam. Toda edição escreve aqui na hora: é banco local,
+/// custa milissegundos, e é o que faz a tela responder sem rede.
+class DraftLocalDatasource {
+  static const _versao = 4;
+  static const _arquivo = 'pedidos.db';
+
+  Database? _db;
+
+  /// Chave de idempotência do envio. Relógio + aleatório bastam: ela só
+  /// precisa não repetir entre os rascunhos deste aparelho, e a API a usa
+  /// para reconhecer reenvio do mesmo pedido.
+  static String _novoUuid() {
+    final acaso = Random();
+    final sufixo = List.generate(4, (_) => acaso.nextInt(0x10000))
+        .map((n) => n.toRadixString(16).padLeft(4, '0'))
+        .join();
+
+    return '${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}-$sufixo';
+  }
+
+  Future<Database> get _banco async => _db ??= await _abrir();
+
+  Future<Database> _abrir() async {
+    final caminho = p.join(await getDatabasesPath(), _arquivo);
+
+    return openDatabase(
+      caminho,
+      version: _versao,
+      onCreate: (db, _) async {
+        await db.execute('''
+          CREATE TABLE rascunhos (
+            uuid          TEXT PRIMARY KEY,
+            codparc       INTEGER,
+            nomeparc      TEXT,
+            codtipvenda   INTEGER,
+            pagamento     TEXT,
+            vlrfrete      REAL NOT NULL DEFAULT 0,
+            codemp        INTEGER NOT NULL,
+            codvend       INTEGER NOT NULL,
+            codparctransp INTEGER,
+            nometransp    TEXT,
+            ciffob        TEXT,
+            revisao       INTEGER NOT NULL DEFAULT 0,
+            atualizado_em TEXT NOT NULL
+          )
+        ''');
+
+        // PK composta com CODPROD: o ERP recusa o pedido inteiro se o mesmo
+        // produto aparecer duas vezes (TRG_COMPOUND_PRODREP_TGFITE). Aqui o
+        // banco não deixa nem chegar lá — reincluir vira soma de quantidade.
+        await db.execute('''
+          CREATE TABLE rascunho_itens (
+            uuid               TEXT NOT NULL,
+            codprod            INTEGER NOT NULL,
+            descricao          TEXT,
+            referencia         TEXT,
+            quantidade         INTEGER NOT NULL,
+            valor_unitario     REAL NOT NULL DEFAULT 0,
+            preco_base         REAL NOT NULL DEFAULT 0,
+            agrupamento_minimo INTEGER NOT NULL DEFAULT 1,
+            PRIMARY KEY (uuid, codprod)
+          )
+        ''');
+      },
+      // Rascunho é dado do vendedor, não cache: aqui a coluna nova entra por
+      // ALTER, nunca recriando a tabela.
+      onUpgrade: (db, anterior, __) async {
+        if (anterior < 2) {
+          await db.execute(
+            'ALTER TABLE rascunho_itens ADD COLUMN preco_base REAL NOT NULL '
+            'DEFAULT 0',
+          );
+        }
+        if (anterior < 3) {
+          await db.execute(
+            'ALTER TABLE rascunhos ADD COLUMN codparctransp INTEGER',
+          );
+          await db.execute('ALTER TABLE rascunhos ADD COLUMN nometransp TEXT');
+        }
+        if (anterior < 4) {
+          await db.execute('ALTER TABLE rascunhos ADD COLUMN ciffob TEXT');
+        }
+      },
+    );
+  }
+
+  Future<DraftOrder> criar({
+    required int codemp,
+    required int codvend,
+    List<DraftItem> itens = const [],
+  }) async {
+    final db = await _banco;
+    final rascunho = DraftOrder(
+      uuid: _novoUuid(),
+      codemp: codemp,
+      codvend: codvend,
+      atualizadoEm: DateTime.now(),
+      itens: itens,
+    );
+
+    await db.insert('rascunhos', _paraLinha(rascunho));
+    for (final item in itens) {
+      await db.insert('rascunho_itens', _itemParaLinha(rascunho.uuid, item));
+    }
+
+    return rascunho;
+  }
+
+  Future<List<DraftOrder>> listar() async {
+    final db = await _banco;
+    final linhas = await db.query('rascunhos', orderBy: 'atualizado_em desc');
+
+    return Future.wait(linhas.map((l) async {
+      final uuid = l['uuid'] as String;
+      return _daLinha(l, await _itens(uuid));
+    }));
+  }
+
+  Future<DraftOrder?> porUuid(String uuid) async {
+    final db = await _banco;
+    final r = await db.query('rascunhos', where: 'uuid = ?', whereArgs: [uuid]);
+    if (r.isEmpty) return null;
+
+    return _daLinha(r.first, await _itens(uuid));
+  }
+
+  /// Grava cabeçalho e itens. Chamada a cada mexida na tela — por isso é uma
+  /// transação só, e não uma escrita por campo.
+  Future<void> salvar(DraftOrder rascunho) async {
+    final db = await _banco;
+    final batch = db.batch();
+
+    batch.insert(
+      'rascunhos',
+      _paraLinha(rascunho),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+
+    batch.delete('rascunho_itens', where: 'uuid = ?', whereArgs: [rascunho.uuid]);
+    for (final item in rascunho.itens) {
+      batch.insert('rascunho_itens', _itemParaLinha(rascunho.uuid, item));
+    }
+
+    await batch.commit(noResult: true);
+  }
+
+  Future<void> remover(String uuid) async {
+    final db = await _banco;
+    await db.delete('rascunho_itens', where: 'uuid = ?', whereArgs: [uuid]);
+    await db.delete('rascunhos', where: 'uuid = ?', whereArgs: [uuid]);
+  }
+
+  Future<List<DraftItem>> _itens(String uuid) async {
+    final db = await _banco;
+    final linhas = await db.query(
+      'rascunho_itens',
+      where: 'uuid = ?',
+      whereArgs: [uuid],
+      orderBy: 'codprod',
+    );
+
+    return linhas
+        .map((l) => DraftItem(
+              codprod: l['codprod'] as int,
+              descricao: (l['descricao'] as String?) ?? '',
+              referencia: l['referencia'] as String?,
+              quantidade: l['quantidade'] as int,
+              valorUnitario: (l['valor_unitario'] as num?)?.toDouble() ?? 0,
+              precoBase: (l['preco_base'] as num?)?.toDouble() ?? 0,
+              agrupamentoMinimo: (l['agrupamento_minimo'] as int?) ?? 1,
+            ))
+        .toList();
+  }
+
+  Map<String, Object?> _paraLinha(DraftOrder r) => {
+        'uuid': r.uuid,
+        'codparc': r.codparc,
+        'nomeparc': r.nomeparc,
+        'codtipvenda': r.codtipvenda,
+        'pagamento': r.pagamento,
+        'vlrfrete': r.frete,
+        'codemp': r.codemp,
+        'codvend': r.codvend,
+        'codparctransp': r.codparctransp,
+        'nometransp': r.nometransp,
+        'ciffob': r.ciffob,
+        'revisao': r.revisao,
+        'atualizado_em': DateTime.now().toIso8601String(),
+      };
+
+  Map<String, Object?> _itemParaLinha(String uuid, DraftItem i) => {
+        'uuid': uuid,
+        'codprod': i.codprod,
+        'descricao': i.descricao,
+        'referencia': i.referencia,
+        'quantidade': i.quantidade,
+        'valor_unitario': i.valorUnitario,
+        'preco_base': i.precoBase,
+        'agrupamento_minimo': i.agrupamentoMinimo,
+      };
+
+  DraftOrder _daLinha(Map<String, Object?> l, List<DraftItem> itens) =>
+      DraftOrder(
+        uuid: l['uuid'] as String,
+        codparc: l['codparc'] as int?,
+        nomeparc: l['nomeparc'] as String?,
+        codtipvenda: l['codtipvenda'] as int?,
+        pagamento: l['pagamento'] as String?,
+        frete: (l['vlrfrete'] as num?)?.toDouble() ?? 0,
+        codemp: l['codemp'] as int,
+        codvend: l['codvend'] as int,
+        codparctransp: l['codparctransp'] as int?,
+        nometransp: l['nometransp'] as String?,
+        ciffob: l['ciffob'] as String?,
+        revisao: (l['revisao'] as int?) ?? 0,
+        atualizadoEm:
+            DateTime.tryParse(l['atualizado_em'] as String? ?? '') ??
+                DateTime.now(),
+        itens: itens,
+      );
+}

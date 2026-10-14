@@ -1,0 +1,3 @@
+class CardPaymentInfo {
+  const CardPaymentInfo();
+}

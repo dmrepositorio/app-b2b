@@ -1,0 +1,12 @@
+name: jslabs_theme
+description: Local stub — substitui jspecas-labs/jslabs-theme em dev sem SSH.
+version: 1.0.7
+publish_to: none
+
+environment:
+  sdk: ">=3.2.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flash: ^3.1.0

@@ -1,0 +1,460 @@
+// Project imports:
+import 'package:app_jspecas/core/data/datasources/rest_client.dart';
+
+/// Veículo devolvido pela consulta de placa.
+///
+/// `marca`/`modelo` vêm normalizados pela API para o formato que o catálogo
+/// entende; `marcaOrigem`/`modeloOrigem` são o texto cru da APIBrasil, exibido
+/// para o vendedor conferir se a placa trouxe o carro certo.
+class Vehicle {
+  final String placa;
+  final String? marca;
+  final String? modelo;
+  final String? ano;
+  final String? chassi;
+  final String? marcaOrigem;
+  final String? modeloOrigem;
+
+  /// Veio do cache da API — não consumiu saldo.
+  final bool cache;
+
+  const Vehicle({
+    required this.placa,
+    this.marca,
+    this.modelo,
+    this.ano,
+    this.chassi,
+    this.marcaOrigem,
+    this.modeloOrigem,
+    this.cache = false,
+  });
+
+  bool get identificado => marca != null && modelo != null;
+
+  String get descricao {
+    final partes = [marca, modelo, ano].where((p) => p != null).toList();
+    return partes.isEmpty ? placa : partes.join(' ');
+  }
+
+  factory Vehicle.fromJson(Map<String, dynamic> json) => Vehicle(
+        placa: json['placa'].toString(),
+        marca: json['marca'],
+        modelo: json['modelo'],
+        ano: json['ano']?.toString(),
+        chassi: json['chassi'],
+        marcaOrigem: json['marca_origem'],
+        modeloOrigem: json['modelo_origem'],
+        cache: json['cache'] == true,
+      );
+}
+
+/// Peça do catálogo com os produtos da Social que casaram com ela.
+///
+/// O casamento é por sufixo do código de fabricante e erra às vezes (medido:
+/// ~6 suspeitos em 60). Por isso são *candidatos* — quem confirma é o vendedor.
+class CatalogPart {
+  final String nome;
+  final String? categoria;
+  final double? precoReferencia;
+  final List<StockMatch> produtos;
+
+  const CatalogPart({
+    required this.nome,
+    this.categoria,
+    this.precoReferencia,
+    required this.produtos,
+  });
+
+  bool get temEstoque => produtos.any((p) => p.disponivel > 0);
+
+  factory CatalogPart.fromJson(Map<String, dynamic> json) {
+    final catalogo = (json['catalogo'] ?? {}) as Map<String, dynamic>;
+
+    return CatalogPart(
+      nome: (catalogo['nome'] ?? '').toString(),
+      categoria: catalogo['categoria'],
+      precoReferencia:
+          double.tryParse(catalogo['preco_referencia']?.toString() ?? ''),
+      produtos: ((json['produtos'] ?? []) as List)
+          .map((e) => StockMatch.fromJson(e as Map<String, dynamic>))
+          .toList(),
+    );
+  }
+}
+
+/// Produto da Social que casou com uma peça do catálogo.
+class StockMatch {
+  final int codprod;
+  final String descricao;
+  final String? referencia;
+  final num disponivel;
+
+  const StockMatch({
+    required this.codprod,
+    required this.descricao,
+    this.referencia,
+    required this.disponivel,
+  });
+
+  factory StockMatch.fromJson(Map<String, dynamic> json) => StockMatch(
+        codprod: int.parse(json['codprod'].toString()),
+        descricao: (json['descrprod'] ?? '').toString(),
+        referencia: json['referencia'],
+        disponivel: num.tryParse(json['disponivel'].toString()) ?? 0,
+      );
+}
+
+/// Forma de pagamento (TGFTPV).
+class Negotiation {
+  final int codtipvenda;
+  final String descricao;
+
+  /// Já usada por este vendedor — vem primeiro na lista.
+  final bool doVendedor;
+
+  /// Negociação Pix: o ERP só confirma o pedido depois de gerada a cobrança.
+  final bool pix;
+
+  const Negotiation({
+    required this.codtipvenda,
+    required this.descricao,
+    required this.doVendedor,
+    this.pix = false,
+  });
+
+  factory Negotiation.fromJson(Map<String, dynamic> json) => Negotiation(
+        codtipvenda: int.parse(json['codtipvenda'].toString()),
+        descricao: json['descricao'].toString(),
+        doVendedor: json['do_vendedor'] == true,
+        pix: json['pix'] == true,
+      );
+}
+
+/// Uma forma de entrega para o cliente: retirar na Social, Social-Redespacho
+/// ou transportadora com rota até a cidade dele — a mesma lista do ERP.
+class OpcaoEntrega {
+  final int codparc;
+  final String nome;
+
+  /// Tabela de frete da transportadora ("USE TRANSPORTE (G5)").
+  final String? descricao;
+
+  /// `RS` retirar na Social, `FS` Social-Redespacho, `TE` terceirizada.
+  final String tipo;
+
+  /// Frete calculado pelo ERP para o total enviado na consulta.
+  final double vlrfrete;
+
+  /// `C` a Social paga, `F` o cliente paga, `S`/`R` sem frete (retirada).
+  final String? cifFob;
+
+  /// Pedido a partir do qual vira CIF. 0 = sem mínimo.
+  final double minimoCif;
+
+  /// É a do cadastro do cliente.
+  final bool padrao;
+
+  const OpcaoEntrega({
+    required this.codparc,
+    required this.nome,
+    this.descricao,
+    required this.tipo,
+    required this.vlrfrete,
+    this.cifFob,
+    this.minimoCif = 0,
+    this.padrao = false,
+  });
+
+  factory OpcaoEntrega.fromJson(Map<String, dynamic> json) => OpcaoEntrega(
+        codparc: int.parse(json['codparc'].toString()),
+        nome: (json['nome'] ?? '').toString(),
+        descricao: json['descricao']?.toString(),
+        tipo: (json['tipo'] ?? '').toString(),
+        vlrfrete: num.tryParse(json['vlrfrete'].toString())?.toDouble() ?? 0,
+        cifFob: json['cif_fob']?.toString(),
+        minimoCif: num.tryParse(json['minimo_cif'].toString())?.toDouble() ?? 0,
+        padrao: json['padrao'] == true,
+      );
+}
+
+/// Cobrança Pix de um pedido.
+class PixCharge {
+  final int nunota;
+  final double valor;
+  final String? copiaECola;
+  final DateTime? expiraEm;
+  final DateTime? pagoEm;
+
+  /// `pago`, `aguardando` ou `expirado` — já calculada pela API.
+  final String situacao;
+
+  const PixCharge({
+    required this.nunota,
+    required this.valor,
+    this.copiaECola,
+    this.expiraEm,
+    this.pagoEm,
+    required this.situacao,
+  });
+
+  bool get aguardando => situacao == 'aguardando';
+
+  factory PixCharge.fromJson(Map<String, dynamic> json) => PixCharge(
+        nunota: int.parse(json['nunota'].toString()),
+        valor: double.tryParse(json['valor']?.toString() ?? '') ?? 0,
+        copiaECola: json['copia_e_cola']?.toString(),
+        expiraEm: DateTime.tryParse(json['expira_em']?.toString() ?? '')
+            ?.toLocal(),
+        pagoEm: DateTime.tryParse(json['pago_em']?.toString() ?? '')?.toLocal(),
+        situacao: (json['situacao'] ?? '').toString(),
+      );
+}
+
+/// Item que o vendedor montou na tela, antes de virar pedido.
+class SaleItem {
+  final int codprod;
+  final String descricao;
+  final String? referencia;
+  int quantidade;
+  double valorUnitario;
+
+  SaleItem({
+    required this.codprod,
+    required this.descricao,
+    this.referencia,
+    this.quantidade = 1,
+    this.valorUnitario = 0,
+  });
+
+  double get total => quantidade * valorUnitario;
+}
+
+/// Pedido já gravado no ERP.
+class SalesOrder {
+  final int nunota;
+  final int? numnota;
+  final int codparc;
+  final String? nomeparc;
+  final double valor;
+  final String statusDescricao;
+  final DateTime? dtneg;
+
+  /// O ERP gravou o pedido mas ele depende de liberação (crédito, inadimplência).
+  final bool bloqueado;
+
+  /// Gravado no ERP mas ainda não confirmado (AD_OFFLINE = 'S'): dá para
+  /// editar e ainda não conta como venda.
+  final bool rascunho;
+  final List<String> avisos;
+  final List<SalesOrderItem> itens;
+
+  const SalesOrder({
+    required this.nunota,
+    this.numnota,
+    required this.codparc,
+    this.nomeparc,
+    required this.valor,
+    required this.statusDescricao,
+    this.dtneg,
+    this.bloqueado = false,
+    this.rascunho = false,
+    this.avisos = const [],
+    this.itens = const [],
+  });
+
+  factory SalesOrder.fromJson(Map<String, dynamic> json) => SalesOrder(
+        nunota: int.parse(json['nunota'].toString()),
+        numnota: json['numnota'] == null
+            ? null
+            : int.tryParse(json['numnota'].toString()),
+        codparc: int.parse(json['codparc'].toString()),
+        nomeparc: json['nomeparc'],
+        valor: double.tryParse(json['valor'].toString()) ?? 0,
+        statusDescricao:
+            (json['status_desc'] ?? json['status'] ?? '').toString(),
+        dtneg: DateTime.tryParse(json['dtneg']?.toString() ?? ''),
+        bloqueado: json['bloqueado'] == true,
+        rascunho: json['rascunho'] == true,
+        avisos:
+            ((json['avisos'] ?? []) as List).map((a) => a.toString()).toList(),
+        itens: ((json['itens'] ?? []) as List)
+            .map((e) => SalesOrderItem.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+class SalesOrderItem {
+  /// Posição do item dentro da nota. É por ela que a API altera e remove —
+  /// o mesmo produto pode aparecer em mais de uma linha.
+  final int sequencia;
+  final int codprod;
+  final String descricao;
+  final num quantidade;
+  final double valorTotal;
+
+  const SalesOrderItem({
+    this.sequencia = 0,
+    required this.codprod,
+    required this.descricao,
+    required this.quantidade,
+    required this.valorTotal,
+  });
+
+  factory SalesOrderItem.fromJson(Map<String, dynamic> json) => SalesOrderItem(
+        sequencia: int.tryParse(json['sequencia']?.toString() ?? '') ?? 0,
+        codprod: int.parse(json['codprod'].toString()),
+        descricao: (json['descrprod'] ?? '').toString(),
+        quantidade: num.tryParse(json['quantidade'].toString()) ?? 0,
+        valorTotal: double.tryParse(json['valor_total'].toString()) ?? 0,
+      );
+}
+
+class SalesDatasource {
+  final RestClient restClient;
+
+  const SalesDatasource({required this.restClient});
+
+  Future<List<SalesOrder>> orders(int sellerId, {int limit = 50}) async {
+    final response = await restClient.get(
+      '/orders',
+      queryParameters: {'seller_id': sellerId, 'limit': limit},
+    );
+
+    return (response as List)
+        .map((e) => SalesOrder.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// Pedidos da própria empresa, no B2B.
+  Future<List<SalesOrder>> ordersByCustomer(int customerId,
+      {int limit = 50}) async {
+    final response = await restClient.get(
+      '/orders',
+      queryParameters: {'customer_id': customerId, 'limit': limit},
+    );
+
+    return (response as List)
+        .map((e) => SalesOrder.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<SalesOrder> order(int nunota) async {
+    final response = await restClient.get('/orders/$nunota');
+    return SalesOrder.fromJson(response as Map<String, dynamic>);
+  }
+
+  Future<Vehicle> plate(String placa) async {
+    final response = await restClient.get('/plate/$placa');
+    return Vehicle.fromJson(response as Map<String, dynamic>);
+  }
+
+  Future<List<CatalogPart>> parts({
+    required String marca,
+    required String modelo,
+    String? ano,
+    required int codemp,
+    int limit = 20,
+  }) async {
+    final response = await restClient.get(
+      '/catalog/parts',
+      queryParameters: {
+        'marca': marca,
+        'modelo': modelo,
+        if (ano != null) 'ano': ano,
+        'codemp': codemp,
+        'limit': limit,
+      },
+    );
+
+    return (response as List)
+        .map((e) => CatalogPart.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<List<Negotiation>> negotiations(int sellerId) async {
+    final response = await restClient.get(
+      '/negotiations',
+      queryParameters: {'seller_id': sellerId},
+    );
+
+    return (response as List)
+        .map((e) => Negotiation.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// `uuid` + `revisao` fazem o envio ser idempotente: reenvio com a mesma
+  /// revisão devolve o pedido que já existe em vez de criar outro, e revisão
+  /// maior refaz o pedido no ERP com o que o vendedor editou.
+  Future<SalesOrder> create({
+    required int codparc,
+    required int codvend,
+    required int codemp,
+    required int codtipvenda,
+    double? vlrfrete,
+    int? codparctransp,
+    required List<SaleItem> itens,
+    String? uuid,
+    int? revisao,
+  }) async {
+    final response = await restClient.post(
+      '/orders',
+      body: {
+        'codparc': codparc,
+        'codvend': codvend,
+        'codemp': codemp,
+        'codtipvenda': codtipvenda,
+        if (uuid != null) 'uuid': uuid,
+        if (revisao != null) 'revisao': revisao,
+        if (vlrfrete != null && vlrfrete > 0) 'vlrfrete': vlrfrete,
+        // Sem ela o ERP usa a transportadora do cadastro do cliente.
+        if (codparctransp != null) 'codparctransp': codparctransp,
+        'itens': itens
+            .map((i) => {
+                  'codprod': i.codprod,
+                  'quantidade': i.quantidade,
+                  'valor_unitario': i.valorUnitario,
+                })
+            .toList(),
+      },
+    );
+
+    return SalesOrder.fromJson(response as Map<String, dynamic>);
+  }
+
+  /// Formas de entrega do cliente com o frete que o ERP calcula para este
+  /// total. Online: depende de rota, cidade e tabela que só o ERP tem.
+  Future<List<OpcaoEntrega>> opcoesEntrega(int codparc, double total) async {
+    final response = await restClient.get(
+      '/carriers/opcoes',
+      queryParameters: {'codparc': codparc, 'total': total},
+    );
+
+    return (response as List)
+        .map((e) => OpcaoEntrega.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// Gera a cobrança (ou devolve a vigente). Tem que vir antes do
+  /// `confirmar`: o ERP recusa confirmar pedido Pix sem cobrança.
+  Future<PixCharge> gerarPix(int nunota) async {
+    final response = await restClient.post('/orders/$nunota/pix');
+    return PixCharge.fromJson(response as Map<String, dynamic>);
+  }
+
+  Future<PixCharge> pix(int nunota) async {
+    final response = await restClient.get('/orders/$nunota/pix');
+    return PixCharge.fromJson(response as Map<String, dynamic>);
+  }
+
+  /// Envia de verdade: confirma a nota no ERP e tira a marca de rascunho.
+  /// `pix` vem preenchido quando a negociação do pedido é Pix.
+  Future<({SalesOrder pedido, PixCharge? pix})> confirmar(int nunota) async {
+    final response =
+        await restClient.post('/orders/$nunota/confirmar') as Map<String, dynamic>;
+    final pix = response['pix'];
+    return (
+      pedido: SalesOrder.fromJson(response),
+      pix: pix is Map<String, dynamic> ? PixCharge.fromJson(pix) : null,
+    );
+  }
+}

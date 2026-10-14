@@ -1,0 +1,717 @@
+// Flutter imports:
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+// Package imports:
+import 'package:gap/gap.dart';
+
+// Project imports:
+import 'package:app_jspecas/core/config/dependecy_injection.dart';
+import 'package:app_jspecas/core/data/datasources/rest_client.dart';
+import 'package:app_jspecas/core/errors/exceptions.dart';
+import 'package:app_jspecas/core/routes/so_route_chrome.dart';
+import 'package:app_jspecas/core/utils/helpers.dart';
+import 'package:app_jspecas/core/ui/social_ui.dart';
+import 'package:app_jspecas/modules/customer/data/datasources/customer_b2b_datasource.dart';
+import 'package:app_jspecas/modules/customer/presentation/pages/customer_detail_page.dart';
+import 'package:app_jspecas/modules/customer/presentation/pages/customer_form_page.dart';
+import 'package:app_jspecas/modules/customer/utils/customer_format.dart';
+import 'package:app_jspecas/modules/menu/presentation/bloc/menu_cubit.dart';
+import 'package:jslabs_theme/themes/theme.dart';
+
+enum _CustomerFilter { todos, ativos, inativos, pj, pf, comEmail }
+
+enum _CustomerSort { nomeAz, nomeZa, codigo }
+
+class CustomersListPage extends StatefulWidget {
+  /// Quando nulo, vem do vendedor logado.
+  final int? sellerId;
+
+  /// Esconde o FAB interno — o shell do dashboard desenha o botão acima da navbar.
+  final bool embeddedInSellerShell;
+
+  /// Dispara recarga da lista quando o shell cria/edita um cliente.
+  final ValueListenable<int>? reloadSignal;
+
+  const CustomersListPage({
+    super.key,
+    this.sellerId,
+    this.embeddedInSellerShell = false,
+    this.reloadSignal,
+  });
+
+  @override
+  State<CustomersListPage> createState() => _CustomersListPageState();
+}
+
+class _CustomersListPageState extends State<CustomersListPage> {
+  late final CustomerB2bDatasource _datasource;
+  final _searchController = TextEditingController();
+
+  List<B2bCustomer> _customers = [];
+  bool _isLoading = false;
+  String? _message;
+  _CustomerFilter _filter = _CustomerFilter.todos;
+  _CustomerSort _sort = _CustomerSort.nomeAz;
+  bool _searchingApi = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _datasource = CustomerB2bDatasource(restClient: getIt<RestClient>());
+    widget.reloadSignal?.addListener(_onExternalReload);
+    _loadCarteira();
+  }
+
+  void _onExternalReload() {
+    if (!mounted) return;
+    _searchController.clear();
+    setState(() => _searchingApi = false);
+    _loadCarteira();
+  }
+
+  @override
+  void dispose() {
+    widget.reloadSignal?.removeListener(_onExternalReload);
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<B2bCustomer> get _visibleCustomers {
+    var list = List<B2bCustomer>.from(_customers);
+
+    list = switch (_filter) {
+      _CustomerFilter.todos => list,
+      _CustomerFilter.ativos => list.where((c) => c.ativo).toList(),
+      _CustomerFilter.inativos => list.where((c) => !c.ativo).toList(),
+      _CustomerFilter.pj => list.where((c) => c.tipoPessoa == 'J').toList(),
+      _CustomerFilter.pf => list.where((c) => c.tipoPessoa == 'F').toList(),
+      _CustomerFilter.comEmail =>
+        list.where((c) => (c.email ?? '').trim().isNotEmpty).toList(),
+    };
+
+    list.sort((a, b) {
+      switch (_sort) {
+        case _CustomerSort.nomeAz:
+          return a.nome.toLowerCase().compareTo(b.nome.toLowerCase());
+        case _CustomerSort.nomeZa:
+          return b.nome.toLowerCase().compareTo(a.nome.toLowerCase());
+        case _CustomerSort.codigo:
+          return a.codparc.compareTo(b.codparc);
+      }
+    });
+
+    return list;
+  }
+
+  /// Abre já com a carteira do vendedor logado.
+  Future<void> _loadCarteira() async {
+    final codvend =
+        widget.sellerId ?? getIt<MenuCubit>().user?.sellerId?.toInt();
+    if (codvend == null) {
+      setState(() => _message = 'Faça login novamente para ver sua carteira.');
+      return;
+    }
+    setState(() => _searchingApi = false);
+    await _run(() => _datasource.bySeller(codvend));
+  }
+
+  Future<void> _search() async {
+    final term = _searchController.text.trim();
+    if (term.isEmpty) {
+      await _loadCarteira();
+      return;
+    }
+    setState(() => _searchingApi = true);
+    await _run(() => _datasource.search(term));
+  }
+
+  Future<void> _run(Future<List<B2bCustomer>> Function() fetch) async {
+    setState(() {
+      _isLoading = true;
+      _message = null;
+    });
+
+    try {
+      final result = await fetch();
+      if (!mounted) return;
+      setState(() {
+        _customers = result;
+        _message = result.isEmpty ? 'Nenhum cliente encontrado.' : null;
+      });
+    } on ServerException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _customers = [];
+        _message = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _customers = [];
+        _message = 'Não foi possível carregar os clientes.';
+      });
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _openCustomer(B2bCustomer customer) async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => CustomerDetailPage(codparc: customer.codparc),
+      ),
+    );
+
+    if (changed == true) await _search();
+  }
+
+  Future<void> _openForm() async {
+    final created = await Navigator.of(context).push<B2bCustomer>(
+      MaterialPageRoute(builder: (_) => const CustomerFormPage()),
+    );
+    if (created != null) {
+      _searchController.clear();
+      setState(() => _searchingApi = false);
+      await _loadCarteira();
+    }
+  }
+
+  Future<void> _pickSort() async {
+    final picked = await showModalBottomSheet<_CustomerSort>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: MaterialTheme.pageBg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+              child: Text(
+                'Ordenar por',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+            ),
+            for (final option in _CustomerSort.values)
+              ListTile(
+                title: Text(_sortLabel(option)),
+                trailing: _sort == option
+                    ? const Icon(Icons.check_rounded,
+                        color: MaterialTheme.brandOrange)
+                    : null,
+                onTap: () => Navigator.pop(context, option),
+              ),
+            const Gap(8),
+          ],
+        ),
+      ),
+    );
+
+    if (picked != null) setState(() => _sort = picked);
+  }
+
+  String _sortLabel(_CustomerSort sort) => switch (sort) {
+        _CustomerSort.nomeAz => 'Nome (A → Z)',
+        _CustomerSort.nomeZa => 'Nome (Z → A)',
+        _CustomerSort.codigo => 'Código do cliente',
+      };
+
+  String _filterLabel(_CustomerFilter filter) => switch (filter) {
+        _CustomerFilter.todos => 'Todos',
+        _CustomerFilter.ativos => 'Ativos',
+        _CustomerFilter.inativos => 'Inativos',
+        _CustomerFilter.pj => 'PJ',
+        _CustomerFilter.pf => 'PF',
+        _CustomerFilter.comEmail => 'Com e-mail',
+      };
+
+  /// "4 na carteira" no topo; na busca, quantos a API achou.
+  String? _subtitle(int visibleCount) {
+    final total = _customers.length;
+    if (total == 0) return null;
+    if (_searchingApi) {
+      return total == 1 ? '1 encontrado' : '$total encontrados';
+    }
+    return '$total na carteira'
+        '${visibleCount != total ? ' · $visibleCount exibidos' : ''}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = _visibleCustomers;
+    final bottomPad = widget.embeddedInSellerShell
+        ? SellerShellInsets.contentBreathing
+        : SellerShellInsets.of(context).contentBottomPadding(hasFab: true);
+
+    final spec = soChromeFor(name: 'customersList');
+    // Na aba do shell não há voltar; na rota avulsa, só se houver para onde.
+    final showBack = Navigator.canPop(context) &&
+        (widget.embeddedInSellerShell || spec.showBack);
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: SoColor.background,
+        floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+        floatingActionButton: widget.embeddedInSellerShell
+            ? null
+            : Padding(
+                padding:
+                    EdgeInsets.only(bottom: sellerNavFabBottomInset(context)),
+                child: DecoratedBox(
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Color(0x66F26A1B),
+                        blurRadius: 24,
+                        offset: Offset(0, 10),
+                      ),
+                    ],
+                  ),
+                  child: FloatingActionButton(
+                    heroTag: 'customers-add',
+                    backgroundColor: SoColor.primary,
+                    foregroundColor: SoColor.onPrimary,
+                    elevation: 0,
+                    highlightElevation: 0,
+                    shape: const CircleBorder(),
+                    onPressed: _openForm,
+                    tooltip: 'Adicionar cliente',
+                    child: const Icon(Icons.person_add_alt_rounded, size: 28),
+                  ),
+                ),
+              ),
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _DarkTop(
+              title: spec.title,
+              subtitle: _subtitle(visible.length),
+              showBack: showBack,
+              onBack: () {
+                if (Navigator.canPop(context)) Navigator.of(context).pop();
+              },
+              onSort: _pickSort,
+              search: SoSearchField(
+                controller: _searchController,
+                hint: 'Código, CNPJ/CPF ou razão social',
+                onSubmitted: (_) => _search(),
+                onSearch: _search,
+                onChanged: (text) {
+                  // Apagou a busca: volta para a carteira.
+                  if (text.trim().isEmpty && _searchingApi) _loadCarteira();
+                },
+              ),
+            ),
+            if (!_searchingApi)
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                child: Row(
+                  children: [
+                    for (final filter in _CustomerFilter.values) ...[
+                      if (filter != _CustomerFilter.values.first)
+                        const Gap(8),
+                      SoPill(
+                        label: _filterLabel(filter),
+                        active: _filter == filter,
+                        onTap: () => setState(() => _filter = filter),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            if (_isLoading)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: LinearProgressIndicator(
+                  minHeight: 2,
+                  color: SoColor.primary,
+                  backgroundColor: SoColor.primaryTint,
+                ),
+              ),
+            Expanded(
+              child: _message != null
+                  ? _EmptyState(
+                      message: _message!,
+                      onAdd: _openForm,
+                    )
+                  : visible.isEmpty
+                      ? _EmptyState(
+                          message: 'Nenhum cliente com esse filtro.',
+                          onAdd: _filter != _CustomerFilter.todos
+                              ? () => setState(
+                                  () => _filter = _CustomerFilter.todos)
+                              : null,
+                          actionLabel: _filter != _CustomerFilter.todos
+                              ? 'Limpar filtros'
+                              : null,
+                        )
+                      : RefreshIndicator(
+                          color: SoColor.primary,
+                          onRefresh: _searchingApi ? _search : _loadCarteira,
+                          child: ListView.separated(
+                            padding:
+                                EdgeInsets.fromLTRB(20, 14, 20, bottomPad),
+                            itemCount: visible.length,
+                            separatorBuilder: (_, __) => const Gap(10),
+                            itemBuilder: (context, index) => _CustomerTile(
+                              customer: visible[index],
+                              onTap: () => _openCustomer(visible[index]),
+                            ),
+                          ),
+                        ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Faixa escura do topo: título, contagem, ordenar e a busca.
+///
+/// Fica no corpo, e não no `appBar`, porque a altura varia com o subtítulo
+/// e a fonte — um `preferredSize` fixo cortava o conteúdo.
+class _DarkTop extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final bool showBack;
+  final VoidCallback onBack;
+  final VoidCallback onSort;
+  final Widget search;
+
+  const _DarkTop({
+    required this.title,
+    required this.subtitle,
+    required this.showBack,
+    required this.onBack,
+    required this.onSort,
+    required this.search,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: SoColor.dark,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  if (showBack) ...[
+                    _RoundAction(
+                      icon: Icons.arrow_back_rounded,
+                      tooltip: 'Voltar',
+                      onTap: onBack,
+                    ),
+                    const Gap(12),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: soFontFamily,
+                            color: SoColor.onPrimary,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -.3,
+                          ),
+                        ),
+                        if (subtitle != null) ...[
+                          const Gap(2),
+                          Text(
+                            subtitle!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: soFontFamily,
+                              color: SoColor.neutral400,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const Gap(12),
+                  _RoundAction(
+                    icon: Icons.swap_vert_rounded,
+                    tooltip: 'Ordenar',
+                    onTap: onSort,
+                  ),
+                ],
+              ),
+              const Gap(16),
+              search,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Botão em círculo vazado sobre o topo escuro.
+class _RoundAction extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  const _RoundAction({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.transparent,
+        shape: const CircleBorder(
+          side: BorderSide(color: Color(0x2EFFFFFF)),
+        ),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: 40,
+            height: 40,
+            child: Icon(icon, size: 20, color: SoColor.onPrimary),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CustomerTile extends StatelessWidget {
+  final B2bCustomer customer;
+  final VoidCallback onTap;
+
+  const _CustomerTile({required this.customer, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final nome = customer.nome.trim();
+    final initial = nome.isEmpty ? '?' : nome[0].toUpperCase();
+    final email = customer.email?.trim() ?? '';
+    final telefone = customer.telefone?.trim() ?? '';
+    const secondary = TextStyle(
+      fontFamily: soFontFamily,
+      fontSize: 12,
+      color: SoColor.muted,
+    );
+
+    return SoCard(
+      onTap: onTap,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: customer.ativo ? SoColor.primaryTint : SoColor.background,
+            ),
+            child: Text(
+              initial,
+              style: TextStyle(
+                fontFamily: soFontFamily,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: customer.ativo ? SoColor.primary : SoColor.muted,
+              ),
+            ),
+          ),
+          const Gap(12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  customer.nome,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: soFontFamily,
+                    fontSize: 15,
+                    height: 1.3,
+                    fontWeight: FontWeight.w700,
+                    color: SoColor.ink,
+                  ),
+                ),
+                const Gap(4),
+                Text(
+                  '#${customer.codparc}'
+                  '${customer.documento != null ? ' · ${formatDocument(customer.documento)}' : ''}',
+                  style: secondary,
+                ),
+                if (email.isNotEmpty) ...[
+                  const Gap(4),
+                  Text(
+                    email,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: secondary,
+                  ),
+                ],
+                const Gap(8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    customer.ativo
+                        ? const _Tag(
+                            label: 'Ativo',
+                            background: SoColor.primaryTint,
+                            foreground: SoColor.primary,
+                          )
+                        : const _Tag(
+                            label: 'Inativo',
+                            background: SoColor.background,
+                            foreground: SoColor.muted,
+                          ),
+                    if (customer.tipoPessoa == 'J' ||
+                        customer.tipoPessoa == 'F')
+                      _Tag(
+                        label: customer.tipoPessoa == 'J' ? 'PJ' : 'PF',
+                        background: SoColor.background,
+                        foreground: SoColor.inkSoft,
+                      ),
+                    if (telefone.isNotEmpty)
+                      _Tag(
+                        label: telefone,
+                        foreground: SoColor.inkSoft,
+                        outlined: true,
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const Gap(8),
+          const Icon(
+            Icons.chevron_right_rounded,
+            size: 22,
+            color: SoColor.neutral400,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Selo do card: cheio (Ativo/PJ) ou vazado (telefone).
+class _Tag extends StatelessWidget {
+  final String label;
+  final Color? background;
+  final Color foreground;
+  final bool outlined;
+
+  const _Tag({
+    required this.label,
+    this.background,
+    required this.foreground,
+    this.outlined = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 9, vertical: outlined ? 3 : 4),
+      decoration: BoxDecoration(
+        color: outlined ? null : background,
+        borderRadius: BorderRadius.circular(SoRadius.pill),
+        border: outlined ? Border.all(color: SoColor.border) : null,
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontFamily: soFontFamily,
+          fontSize: 11,
+          fontWeight: outlined ? FontWeight.w500 : FontWeight.w600,
+          color: foreground,
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  final String message;
+  final VoidCallback? onAdd;
+  final String? actionLabel;
+
+  const _EmptyState({
+    required this.message,
+    this.onAdd,
+    this.actionLabel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.people_outline,
+              size: 48,
+              color: MaterialTheme.neutral400,
+            ),
+            const Gap(12),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: MaterialTheme.neutral600),
+            ),
+            if (onAdd != null) ...[
+              const Gap(20),
+              FilledButton.icon(
+                onPressed: onAdd,
+                style: FilledButton.styleFrom(
+                  backgroundColor: MaterialTheme.brandOrange,
+                  foregroundColor: Colors.white,
+                ),
+                icon: Icon(
+                  actionLabel == 'Limpar filtros'
+                      ? Icons.filter_alt_off_rounded
+                      : Icons.person_add_alt_1_rounded,
+                ),
+                label: Text(actionLabel ?? 'Adicionar cliente'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

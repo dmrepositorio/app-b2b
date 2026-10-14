@@ -1,0 +1,19 @@
+// Package imports:
+import 'package:dartz/dartz.dart';
+import 'package:equatable/equatable.dart';
+
+// Project imports:
+import 'package:app_jspecas/core/errors/failures.dart';
+
+abstract class UseCase<Type, Params> {
+  Future<Either<Failure, Type>> call(Params params);
+}
+
+abstract class UseCaseSync<Type, Params> {
+  Either<Failure, Type> call(Params params);
+}
+
+class NoParams extends Equatable {
+  @override
+  List<Object?> get props => [];
+}

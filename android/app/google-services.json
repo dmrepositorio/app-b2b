@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "818670216740",
+    "project_id": "app-b2b-511519",
+    "storage_bucket": "app-b2b-511519.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:818670216740:android:8a908ed15f19b3a9bcdab1",
+        "android_client_info": {
+          "package_name": "br.com.socialdistribuidora.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCD30T3d4Z0DLwjE2tWKX6fw5kB8nJ27oQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

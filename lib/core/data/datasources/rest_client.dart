@@ -1,0 +1,429 @@
+// Dart imports:
+
+// Dart imports:
+import 'dart:convert';
+import 'dart:developer';
+import 'dart:io';
+
+// Package imports:
+import 'package:dio/dio.dart';
+
+// Project imports:
+import 'package:app_jspecas/core/errors/exceptions.dart';
+
+// Project imports:
+class ApiResponse {
+  final String status;
+  final dynamic data;
+  final String? traceId;
+  final bool show;
+  final String? error;
+
+  ApiResponse({
+    required this.status,
+    required this.data,
+    this.error,
+    this.show = true,
+    required this.traceId,
+  });
+}
+
+abstract class RestClient {
+  Future<dynamic> get(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Map<String, dynamic>? headers,
+  });
+
+  Future<dynamic> post(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Map<String, dynamic>? headers,
+    dynamic body,
+  });
+
+  Future<dynamic> put(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Map<String, dynamic>? headers,
+    dynamic body,
+  });
+
+  Future<dynamic> patch(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Map<String, dynamic>? headers,
+    dynamic body,
+  });
+
+  Future<dynamic> delete(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Map<String, dynamic>? headers,
+  });
+
+  Future<void> download(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Map<String, dynamic>? headers,
+    required String savePath,
+  });
+
+  Future<Response<List<int>>> downloadList(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Map<String, dynamic>? headers,
+  });
+}
+
+class RestClientImpl implements RestClient {
+  late final Dio client;
+
+  RestClientImpl({
+    required this.client,
+  });
+
+  @override
+  Future<dynamic> get(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Map<String, dynamic>? headers,
+  }) async {
+    return _handleRequest(
+      request: () async {
+        return await client.get(
+          path,
+          queryParameters: queryParameters,
+          options: headers != null
+              ? Options(
+                  headers: headers,
+                )
+              : null,
+        );
+      },
+    );
+  }
+
+  @override
+  Future<dynamic> post(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Map<String, dynamic>? headers,
+    body,
+  }) async {
+    return _handleRequest(
+      request: () async {
+        return await client.post(
+          path,
+          queryParameters: queryParameters,
+          data: body,
+          options: headers != null
+              ? Options(
+                  headers: headers,
+                )
+              : null,
+        );
+      },
+    );
+  }
+
+  @override
+  Future<dynamic> patch(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Map<String, dynamic>? headers,
+    body,
+  }) async {
+    return _handleRequest(
+      request: () async {
+        return await client.patch(
+          path,
+          queryParameters: queryParameters,
+          data: body,
+          options: headers != null ? Options(headers: headers) : null,
+        );
+      },
+    );
+  }
+
+  @override
+  Future<dynamic> delete(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Map<String, dynamic>? headers,
+  }) async {
+    return _handleRequest(
+      request: () async {
+        return await client.delete(
+          path,
+          queryParameters: queryParameters,
+        );
+      },
+    );
+  }
+
+  @override
+  Future<dynamic> put(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Map<String, dynamic>? headers,
+    body,
+  }) async {
+    return _handleRequest(
+      request: () async {
+        return await client.put(
+          path,
+          queryParameters: queryParameters,
+          data: body,
+          options: headers != null
+              ? Options(
+                  headers: headers,
+                )
+              : null,
+        );
+      },
+    );
+  }
+
+  Future<dynamic> _handleRequest({
+    required Future<Response<dynamic>> Function() request,
+    bool isDownload = false,
+  }) async {
+    try {
+      final response = await request();
+
+      dynamic formattedResponse;
+
+      if (response.data is String) {
+        try {
+          if ([
+                200,
+                201,
+                202,
+                203,
+                204,
+              ].contains(response.statusCode) &&
+              response.data == "") {
+            return null;
+          }
+
+          formattedResponse = jsonDecode(response.data);
+        } on FormatException {
+          log('Got format exception, trying to format response...');
+          formattedResponse = jsonDecode('${response.data}}');
+
+          if (formattedResponse == null) {
+            log('Failed to format response');
+            log('Response', error: response.data);
+            rethrow;
+          } else {
+            log('Response formatted successfully!');
+          }
+        }
+      }
+
+      if (isDownload && (response.data is! String)) {
+        return null;
+      }
+
+      final apiResponse = ApiResponse(
+        status: (formattedResponse?['status'] is String? &&
+                formattedResponse?['status'] == 'exception')
+            ? '500'
+            : formattedResponse?['status'],
+        data: formattedResponse?['data'],
+        error: _handleError(formattedResponse?['error']),
+        show: formattedResponse?['show'] ?? true,
+        traceId: formattedResponse?['trace_id'],
+      );
+
+      if (response.statusCode != 200 && response.statusCode != 230) {
+        switch (response.statusCode) {
+          case 400:
+            throw ServerException(
+              statusCode: response.statusCode ?? 0,
+              title: 'Erro no servidor',
+              message: apiResponse.error ?? 'Erro desconhecido',
+              show: apiResponse.show,
+              traceId: apiResponse.traceId,
+            );
+          case 401:
+            throw ServerException(
+              statusCode: response.statusCode ?? 0,
+              title: 'Não autorizado',
+              message: apiResponse.error ??
+                  'Sessão indisponível ou expirada, faça login novamente',
+              show: apiResponse.show,
+              traceId: apiResponse.traceId,
+            );
+          // 403 não é erro nem sessão vencida: é permissão que o gestor não
+          // liberou no painel. Sem este caso a tela dizia só "Erro", e o
+          // vendedor ligava para o suporte achando que o app tinha quebrado.
+          case 403:
+            throw ServerException(
+              statusCode: response.statusCode ?? 0,
+              title: 'Acesso não liberado',
+              message: apiResponse.error ??
+                  'Seu acesso não inclui esta tela. Fale com o administrador.',
+              show: true,
+              traceId: apiResponse.traceId,
+            );
+          default:
+            throw ServerException(
+              statusCode: response.statusCode ?? 0,
+              title: 'Erro',
+              message: apiResponse.error ?? 'Erro desconhecido',
+              show: apiResponse.show,
+              traceId: apiResponse.traceId,
+            );
+        }
+      }
+
+      if (apiResponse.status != 'success') {
+        throw ServerException(
+          statusCode: response.statusCode ?? 0,
+          title: 'Erro',
+          message: apiResponse.error ?? 'Erro desconhecido',
+          show: apiResponse.show,
+          traceId: apiResponse.traceId,
+        );
+      }
+
+      if (apiResponse.data == null) {
+        throw ServerException(
+          statusCode: response.statusCode ?? 0,
+          title: 'Erro',
+          message: 'Não foi possível obter os dados',
+          show: false,
+        );
+      }
+
+      return apiResponse.data;
+    } on DioException catch (e) {
+      if (e.type == DioExceptionType.unknown) {
+        final error = e.error as Exception;
+        final stackTrace = e.stackTrace;
+        log('Error', error: error);
+        log('StackTrace', error: stackTrace);
+      }
+
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.sendTimeout ||
+          e.type == DioExceptionType.connectionError ||
+          e.type == DioExceptionType.cancel) {
+        throw ServerException(
+          statusCode: e.response?.statusCode ?? 0,
+          title: 'Erro de conexão',
+          message: 'Tempo de conexão excedido',
+        );
+      }
+      if (e.response == null) {
+        throw ServerException(
+          statusCode: e.response?.statusCode ?? 0,
+          title: 'Erro de conexão',
+          message: e.message ?? 'Erro desconhecido',
+        );
+      }
+
+      final raw = e.response?.data;
+      Map<String, dynamic> payload = <String, dynamic>{};
+      if (raw is Map<String, dynamic>) {
+        payload = raw;
+      } else if (raw is Map) {
+        payload = Map<String, dynamic>.from(raw);
+      } else if (raw is String && raw.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(raw);
+          if (decoded is Map<String, dynamic>) {
+            payload = decoded;
+          } else if (decoded is Map) {
+            payload = Map<String, dynamic>.from(decoded);
+          }
+        } catch (_) {}
+      }
+
+      final errorResponse = ApiResponse(
+        status: payload['status'] is String ? 500 : payload['status'],
+        data: payload['data'],
+        error: payload['error']?.toString() ??
+            (raw is String ? raw : e.message ?? 'Erro desconhecido'),
+        show: payload['show'] ?? true,
+        traceId: payload['trace_id']?.toString(),
+      );
+
+      throw ServerException(
+        statusCode: e.response?.statusCode ?? 0,
+        title: 'Erro de conexão',
+        message: errorResponse.error ?? 'Erro desconhecido',
+        show: errorResponse.show,
+        traceId: errorResponse.traceId,
+      );
+    } on HttpException catch (e) {
+      throw ServerException(
+        statusCode: 500,
+        title: 'Erro de conexão',
+        message: e.message,
+      );
+    } on Exception catch (e) {
+      if (e is ServerException) {
+        rethrow;
+      }
+
+      throw Exception(e);
+    }
+  }
+
+  String _handleError(dynamic error) {
+    if (error is Map<String, dynamic>) {
+      for (var key in error.keys) {
+        if (error[key] is List) {
+          return error[key].join('\n');
+        } else if (error[key] is Map<String, dynamic>) {
+          return _handleError(error[key]);
+        } else {
+          return error[key].toString();
+        }
+      }
+    }
+    return error.toString();
+  }
+
+  @override
+  Future<void> download(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Map<String, dynamic>? headers,
+    required String savePath,
+  }) async {
+    return _handleRequest(
+      isDownload: true,
+      request: () {
+        return client.download(
+          path,
+          savePath,
+          queryParameters: queryParameters,
+          options: headers != null
+              ? Options(
+                  headers: headers,
+                )
+              : null,
+        );
+      },
+    );
+  }
+
+  @override
+  Future<Response<List<int>>> downloadList(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Map<String, dynamic>? headers,
+  }) async {
+    Response<List<int>> response = await client.get(
+      path,
+      queryParameters: queryParameters,
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return response;
+  }
+}

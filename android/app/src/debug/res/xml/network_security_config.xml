@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Libera HTTP em claro, e SÓ no build de debug.
+
+  Desde o Android 9 (API 28) o padrão da plataforma é recusar cleartext, e o
+  app tem targetSdk 35. Sem isso, a API de desenvolvimento — que roda em HTTP,
+  seja no 127.0.0.1 do `adb reverse` ou no IP da máquina na rede — é bloqueada
+  antes de o pedido sair do aparelho.
+
+  O erro não diz "cleartext": no RestClient ele cai em connectionError e chega
+  na tela como "Tempo de conexão excedido", o que parece API fora do ar.
+
+  Este arquivo está em src/debug/, então o merge do Gradle só o aplica ao build
+  de debug. O release continua com o padrão da plataforma: cleartext recusado.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

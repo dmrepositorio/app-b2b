@@ -1,0 +1,39 @@
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "forca-de-vendas-dev-ebe0a",
+          "appId": "1:79585383467:android:3581170de3fb71c407066e",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "forca-de-vendas-50846",
+          "configurations": {
+            "android": "1:637068331341:android:a1dd819603f255eb614f04",
+            "ios": "1:637068331341:ios:1848d3f7dbb0b62b614f04",
+            "web": "1:637068331341:web:e482dcb758f1c01f614f04"
+          }
+        },
+        "lib/firebase_options_stg.dart": {
+          "projectId": "forca-de-vendas-stg",
+          "configurations": {
+            "android": "1:1035151670164:android:3a562466821379f1536d81",
+            "ios": "1:1035151670164:ios:1a79b8ddf5923677536d81",
+            "web": "1:1035151670164:web:88256898b1d5269d536d81"
+          }
+        },
+        "lib/firebase_options_dev.dart": {
+          "projectId": "forca-de-vendas-dev-ebe0a",
+          "configurations": {
+            "android": "1:79585383467:android:3581170de3fb71c407066e",
+            "ios": "1:79585383467:ios:bc8a53c49efd753e07066e",
+            "web": "1:79585383467:web:93ceab8705ade3e507066e"
+          }
+        }
+      }
+    }
+  }
+}

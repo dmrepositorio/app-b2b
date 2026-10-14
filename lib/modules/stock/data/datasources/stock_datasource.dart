@@ -1,0 +1,265 @@
+// Project imports:
+import 'package:app_jspecas/core/data/datasources/rest_client.dart';
+
+/// Foto pública do catálogo Social (MinIO `{codprod}_1.png`).
+String stockProductImageUrl(int codprod, {int indice = 1}) =>
+    'https://storage-s3.socialdistribuidora.com.br/social-distribuidora/Img_Produtos/${codprod}_$indice.png';
+
+/// Produto na busca da aba de estoque.
+///
+/// Contrato bem menor que o do módulo `product` antigo: imagens, part number,
+/// aplicações, categoria e promoção vinham de views `vw_js_app_*` e da tabela
+/// `AD_APPPRODUTODETALHE`, que são da JS Peças e não existem na base da Social.
+class StockProduct {
+  final int codprod;
+  final String? descrprod;
+  final String? referencia;
+  final String? marca;
+  final String? unidade;
+  final double disponivel;
+
+  /// Nulo quando não há preço na tabela vigente. Não usar 0 como "de graça".
+  ///
+  /// Já é o preço do cliente quando a tabela dele foi informada; senão é o da
+  /// tabela base.
+  final double? preco;
+
+  /// Preço da tabela base (CODTAB 0), do qual `preco` deriva. Vai junto para o
+  /// pedido conseguir recalcular se o cliente mudar, sem voltar ao catálogo.
+  final double? precoBase;
+
+  /// Quantidade mínima e o salto entre quantidades. Nulo = vende de 1 em 1.
+  /// Quando preenchido, o ERP recusa o pedido inteiro se a quantidade não for
+  /// múltipla — a tela precisa travar antes de o vendedor errar.
+  final int? agrupamentoMinimo;
+
+  const StockProduct({
+    required this.codprod,
+    this.descrprod,
+    this.referencia,
+    this.marca,
+    this.unidade,
+    required this.disponivel,
+    this.preco,
+    this.precoBase,
+    this.agrupamentoMinimo,
+  });
+
+  factory StockProduct.fromJson(Map<String, dynamic> json) {
+    return StockProduct(
+      codprod: int.parse(json['codprod'].toString()),
+      descrprod: json['descrprod']?.toString(),
+      referencia: json['referencia']?.toString(),
+      marca: json['marca']?.toString(),
+      unidade: json['unidade']?.toString(),
+      disponivel: double.tryParse(json['disponivel'].toString()) ?? 0,
+      preco: json['preco'] == null
+          ? null
+          : double.tryParse(json['preco'].toString()),
+      agrupamentoMinimo: json['agrupamento_minimo'] == null
+          ? null
+          : int.tryParse(json['agrupamento_minimo'].toString()),
+    );
+  }
+
+  StockProduct copyWith({double? disponivel}) => StockProduct(
+        codprod: codprod,
+        descrprod: descrprod,
+        referencia: referencia,
+        marca: marca,
+        unidade: unidade,
+        disponivel: disponivel ?? this.disponivel,
+        preco: preco,
+        precoBase: precoBase,
+        agrupamentoMinimo: agrupamentoMinimo,
+      );
+}
+
+/// Saldo numa empresa e local específicos.
+class StockLocation {
+  final int codemp;
+  final String? empresa;
+  final int codlocal;
+  final String? local;
+  final double estoque;
+  final double reservado;
+  final double disponivel;
+
+  /// Informativo. Em homologação vem igual em todas as linhas (marca da cópia
+  /// da base), então não serve para decidir se o saldo está fresco.
+  final String? atualizadoEm;
+
+  const StockLocation({
+    required this.codemp,
+    this.empresa,
+    required this.codlocal,
+    this.local,
+    required this.estoque,
+    required this.reservado,
+    required this.disponivel,
+    this.atualizadoEm,
+  });
+
+  factory StockLocation.fromJson(Map<String, dynamic> json) {
+    double num_(String k) => double.tryParse(json[k].toString()) ?? 0;
+
+    return StockLocation(
+      codemp: int.tryParse(json['codemp'].toString()) ?? 0,
+      empresa: json['empresa']?.toString(),
+      codlocal: int.tryParse(json['codlocal'].toString()) ?? 0,
+      local: json['local']?.toString(),
+      estoque: num_('estoque'),
+      reservado: num_('reservado'),
+      disponivel: num_('disponivel'),
+      atualizadoEm: json['atualizado_em']?.toString(),
+    );
+  }
+}
+
+class StockProductDetail extends StockProduct {
+  final String? complemento;
+  final String? ncm;
+  final String? caracteristicas;
+  final String? grupo;
+  final int? grupoCodigo;
+  final List<StockLocation> locais;
+
+  const StockProductDetail({
+    required super.codprod,
+    super.descrprod,
+    super.referencia,
+    super.marca,
+    super.unidade,
+    required super.disponivel,
+    super.preco,
+    super.agrupamentoMinimo,
+    this.complemento,
+    this.ncm,
+    this.caracteristicas,
+    this.grupo,
+    this.grupoCodigo,
+    required this.locais,
+  });
+
+  factory StockProductDetail.fromJson(Map<String, dynamic> json) {
+    final base = StockProduct.fromJson(json);
+    final grupo = json['grupo'] as Map<String, dynamic>?;
+
+    return StockProductDetail(
+      codprod: base.codprod,
+      descrprod: base.descrprod,
+      referencia: base.referencia,
+      marca: base.marca,
+      unidade: base.unidade,
+      disponivel: base.disponivel,
+      preco: base.preco,
+      agrupamentoMinimo: base.agrupamentoMinimo,
+      complemento: json['complemento']?.toString(),
+      ncm: json['ncm']?.toString(),
+      caracteristicas: json['caracteristicas']?.toString(),
+      grupo: grupo?['descricao']?.toString(),
+      grupoCodigo: grupo?['codigo'] == null
+          ? null
+          : int.tryParse(grupo!['codigo'].toString()),
+      locais: ((json['estoque_por_local'] as List?) ?? [])
+          .map((e) => StockLocation.fromJson(e as Map<String, dynamic>))
+          .toList(),
+    );
+  }
+}
+
+/// Uma página da vitrine. `proximo` nulo significa que acabou — é o que faz a
+/// rolagem infinita parar de pedir.
+class StockPage {
+  final List<StockProduct> produtos;
+  final int? proximo;
+
+  const StockPage({required this.produtos, this.proximo});
+
+  factory StockPage.fromJson(Map<String, dynamic> json) {
+    return StockPage(
+      produtos: ((json['produtos'] as List?) ?? [])
+          .map((e) => StockProduct.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      proximo: json['proximo'] == null
+          ? null
+          : int.tryParse(json['proximo'].toString()),
+    );
+  }
+}
+
+class StockDatasource {
+  final RestClient restClient;
+
+  const StockDatasource({required this.restClient});
+
+  /// `codparc` é opcional e serve só para o preço sair da tabela daquele
+  /// cliente. Sem ele o ERP responde com a tabela genérica, que é a de 16 mil
+  /// dos clientes ativos — útil como referência, mas não é o preço de venda.
+  ///
+  /// `termo` vazio devolve a vitrine inteira. `depoisDe` é o cursor da rolagem
+  /// infinita: o último `codprod` que a tela já tem.
+  Future<StockPage> search({
+    String? termo,
+    required int codemp,
+    int? codparc,
+    int? depoisDe,
+    int limit = 40,
+  }) async {
+    final response = await restClient.get(
+      '/products',
+      queryParameters: {
+        if (termo != null && termo.isNotEmpty) 'search': termo,
+        'codemp': codemp,
+        if (codparc != null) 'codparc': codparc,
+        if (depoisDe != null) 'depois_de': depoisDe,
+        'limit': limit,
+      },
+    );
+
+    return StockPage.fromJson(response as Map<String, dynamic>);
+  }
+
+  Future<StockProductDetail> byCode({
+    required int codprod,
+    required int codemp,
+    int? codparc,
+  }) async {
+    final response = await restClient.get(
+      '/products/$codprod',
+      queryParameters: {
+        'codemp': codemp,
+        if (codparc != null) 'codparc': codparc,
+      },
+    );
+
+    return StockProductDetail.fromJson(response as Map<String, dynamic>);
+  }
+
+  Future<List<StockProduct>> similares({
+    required int codprod,
+    required int codemp,
+    int? codparc,
+  }) async {
+    try {
+      final response = await restClient.get(
+        '/products/$codprod/similares',
+        queryParameters: {
+          'codemp': codemp,
+          if (codparc != null) 'codparc': codparc,
+        },
+      );
+      final map = response as Map<String, dynamic>;
+      final inner = map['data'] is Map
+          ? map['data'] as Map<String, dynamic>
+          : map;
+      final lista = (inner['produtos'] as List?) ?? [];
+      return lista
+          .whereType<Map>()
+          .map((e) => StockProduct.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+}

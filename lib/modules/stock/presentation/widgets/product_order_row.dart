@@ -1,0 +1,399 @@
+import 'package:flutter/material.dart';
+import 'package:gap/gap.dart';
+import 'package:intl/intl.dart';
+
+import 'package:app_jspecas/modules/stock/data/datasources/stock_datasource.dart';
+import 'package:app_jspecas/core/ui/social_ui.dart';
+
+final _moeda = NumberFormat.simpleCurrency(locale: 'pt_BR');
+
+/// Linha de produto no estilo do pedido concorrente: unidade, desconto,
+/// stepper, preços, saldo e similares.
+class ProductOrderRow extends StatelessWidget {
+  final StockProduct produto;
+  final int quantidade;
+  final bool expandido;
+  final bool carregandoSimilares;
+  final List<StockProduct> similares;
+  final Map<int, int> qtySimilares;
+  final VoidCallback onAbrir;
+  final ValueChanged<StockProduct>? onAbrirSimilar;
+  final VoidCallback onToggleSimilares;
+  final ValueChanged<int> onQuantidade;
+  final void Function(StockProduct produto, int quantidade) onSimilarQty;
+
+  const ProductOrderRow({
+    super.key,
+    required this.produto,
+    required this.quantidade,
+    required this.expandido,
+    this.carregandoSimilares = false,
+    this.similares = const [],
+    this.qtySimilares = const {},
+    required this.onAbrir,
+    this.onAbrirSimilar,
+    required this.onToggleSimilares,
+    required this.onQuantidade,
+    required this.onSimilarQty,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final passo = produto.agrupamentoMinimo ?? 1;
+    final temSaldo = produto.disponivel > 0;
+    final unitario = produto.preco;
+    final total = unitario == null ? null : unitario * (quantidade == 0 ? 1 : quantidade);
+    final desc = _desconto(produto);
+
+    return Material(
+      color: SoColor.card,
+      child: Column(
+        children: [
+          InkWell(
+            onTap: onAbrir,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: SizedBox(
+                      width: 56,
+                      height: 56,
+                      child: Image.network(
+                        stockProductImageUrl(produto.codprod),
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const ColoredBox(
+                          color: SoColor.offWhite,
+                          child: Icon(Icons.image_outlined, color: SoColor.muted),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const Gap(8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${produto.codprod}  ${produto.descrprod ?? ''}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const Gap(6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            _chip(produto.unidade ?? 'UN'),
+                            _chip(desc == null ? '0%' : '${desc.toStringAsFixed(0)}%'),
+                            _stepper(
+                              quantidade: quantidade,
+                              passo: passo,
+                              onMenos: () => onQuantidade(
+                                quantidade <= passo ? 0 : quantidade - passo,
+                              ),
+                              onMais: () => onQuantidade(
+                                quantidade == 0 ? passo : quantidade + passo,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Gap(6),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                unitario == null ? 'Sem preço' : _moeda.format(unitario),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              total == null ? '—' : _moeda.format(total),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: SoColor.primary,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          temSaldo
+                              ? 'Estoque ${produto.disponivel.toStringAsFixed(0)}'
+                              : 'Sem estoque',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: temSaldo ? Colors.green.shade800 : theme.disabledColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          InkWell(
+            onTap: onToggleSimilares,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+              child: Row(
+                children: [
+                  Icon(
+                    expandido ? Icons.expand_less : Icons.expand_more,
+                    size: 18,
+                    color: SoColor.primary,
+                  ),
+                  const Gap(4),
+                  Text(
+                    expandido ? 'Ocultar similares' : 'Ver similares',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: SoColor.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (expandido)
+            SimilarProductsStrip(
+              carregando: carregandoSimilares,
+              produtos: similares,
+              quantidades: qtySimilares,
+              onQuantidade: onSimilarQty,
+              onAbrirProduto: onAbrirSimilar,
+            ),
+          Divider(height: 1, color: Colors.grey.shade300),
+        ],
+      ),
+    );
+  }
+
+  static double? _desconto(StockProduct p) {
+    final base = p.precoBase;
+    final atual = p.preco;
+    if (base == null || atual == null || base <= 0 || atual >= base) return null;
+    return ((base - atual) / base) * 100;
+  }
+}
+
+class SimilarProductsStrip extends StatelessWidget {
+  final bool carregando;
+  final List<StockProduct> produtos;
+  final Map<int, int> quantidades;
+  final void Function(StockProduct produto, int quantidade) onQuantidade;
+  final VoidCallback? onAbrir;
+  final void Function(StockProduct produto)? onAbrirProduto;
+
+  const SimilarProductsStrip({
+    super.key,
+    required this.carregando,
+    required this.produtos,
+    required this.quantidades,
+    required this.onQuantidade,
+    this.onAbrir,
+    this.onAbrirProduto,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (carregando) {
+      return const Padding(
+        padding: EdgeInsets.only(bottom: 12),
+        child: Center(
+          child: SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+      );
+    }
+    if (produtos.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.fromLTRB(12, 0, 12, 12),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Text('Nenhum similar neste grupo.'),
+        ),
+      );
+    }
+
+    // Foto + código + descrição em 2 linhas + preço + seletor. Com 196 o
+    // card estourava 27px — mais ainda com fonte maior no aparelho.
+    return SizedBox(
+      height: 236,
+      child: ListView.separated(
+        padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
+        scrollDirection: Axis.horizontal,
+        itemCount: produtos.length,
+        separatorBuilder: (_, __) => const Gap(8),
+        itemBuilder: (_, i) => SimilarProductCard(
+          produto: produtos[i],
+          quantidade: quantidades[produtos[i].codprod] ?? 0,
+          onQuantidade: (q) => onQuantidade(produtos[i], q),
+          onTap: () => (onAbrirProduto ?? (_) => onAbrir?.call())(produtos[i]),
+        ),
+      ),
+    );
+  }
+}
+
+class SimilarProductCard extends StatelessWidget {
+  final StockProduct produto;
+  final int quantidade;
+  final ValueChanged<int> onQuantidade;
+  final VoidCallback? onTap;
+
+  const SimilarProductCard({
+    super.key,
+    required this.produto,
+    required this.quantidade,
+    required this.onQuantidade,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final passo = produto.agrupamentoMinimo ?? 1;
+
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        width: 148,
+        decoration: BoxDecoration(
+          border: Border.all(color: SoColor.border),
+          borderRadius: BorderRadius.circular(12),
+          color: SoColor.card,
+        ),
+        padding: const EdgeInsets.all(8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: AspectRatio(
+                aspectRatio: 1.8,
+                child: Image.network(
+                  stockProductImageUrl(produto.codprod),
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const ColoredBox(
+                    color: SoColor.offWhite,
+                    child: Icon(Icons.image_outlined, color: SoColor.muted),
+                  ),
+                ),
+              ),
+            ),
+            const Gap(6),
+            Text.rich(
+              TextSpan(
+                text: '${produto.codprod}',
+                children: [
+                  if (produto.marca?.trim().isNotEmpty ?? false)
+                    TextSpan(
+                      text: ' · ${produto.marca!.trim()}',
+                      style: const TextStyle(
+                        color: SoColor.muted,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                ],
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: SoColor.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            Text(
+              produto.descrprod ?? '',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall,
+            ),
+            Text(
+              produto.preco == null ? 'Sem preço' : _moeda.format(produto.preco),
+              style: theme.textTheme.labelMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const Spacer(),
+            _stepper(
+              quantidade: quantidade,
+              passo: passo,
+              onMenos: () => onQuantidade(quantidade <= passo ? 0 : quantidade - passo),
+              onMais: () => onQuantidade(quantidade == 0 ? passo : quantidade + passo),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Widget _chip(String texto) {
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(
+      color: SoColor.offWhite,
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Text(
+      texto,
+      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+    ),
+  );
+}
+
+Widget _stepper({
+  required int quantidade,
+  required int passo,
+  required VoidCallback onMenos,
+  required VoidCallback onMais,
+}) {
+  return Container(
+    decoration: BoxDecoration(
+      border: Border.all(color: Colors.grey.shade400),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        InkWell(
+          onTap: quantidade <= 0 ? null : onMenos,
+          child: const SizedBox(
+            width: 28,
+            height: 28,
+            child: Icon(Icons.remove, size: 16),
+          ),
+        ),
+        SizedBox(
+          width: 28,
+          child: Text(
+            '$quantidade',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+          ),
+        ),
+        InkWell(
+          onTap: onMais,
+          child: const SizedBox(
+            width: 28,
+            height: 28,
+            child: Icon(Icons.add, size: 16),
+          ),
+        ),
+      ],
+    ),
+  );
+}

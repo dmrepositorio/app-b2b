@@ -1,0 +1,477 @@
+name: Deploy Produção
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  bump_version:
+    name: Bump Version
+    permissions: write-all
+    outputs:
+      tag: ${{ steps.tagger.outputs.tag }}
+      version: "${{ steps.tagger.outputs.tag }}+110${{ github.run_number }}"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v2
+      - name: Bump version and push tag
+        id: tagger
+        uses: anothrNick/github-tag-action@1.64.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WITH_V: false
+
+  build_and_deploy_android:
+    name: Build and Deploy Android
+    permissions: write-all
+    needs:
+      - bump_version
+    outputs:
+      release_notes: "${{ steps.release_notes.outputs.release_notes }}"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v2
+        with:
+          fetch-depth: 0      
+      - uses: actions/setup-java@v1
+        with:
+          java-version: "17.x"
+
+      - name: SSH Agent
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: |
+            ${{ secrets.SSH_DEPLOY_KEY }}
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.24.1
+
+      - name: Update pubspec version
+        run: sed -i 's/99.99.99+99/${{ needs.bump_version.outputs.tag }}+110${{ github.run_number }}/g' pubspec.yaml
+
+      - name: Load Release Notes
+        id: release_notes
+        run: |
+          content=$(cat ./whatsnew/whatsnew-pt-BR)+
+          echo "::set-output name=release_notes::$content"
+
+      - name: Install dependencies
+        run: flutter clean && flutter pub get
+
+      - name: Build release app bundle
+        run: |
+          flutter build appbundle --release --obfuscate \
+          --split-debug-info=./android/app.arm64.symbols \
+          --flavor production \
+          --target lib/main_production.dart \
+          --dart-define=API_URL=${{ secrets.API_PATH }} \
+          --dart-define=APP_SECRET=${{ secrets.APP_SECRET }} \
+          --dart-define=ACCESS_TOKEN_CONTENTFUL=${{ secrets.ACCESS_TOKEN_CONTENTFUL }} \
+          --dart-define=ENVIRONMENT_CONTENTFUL=${{ secrets.ENVIRONMENT_CONTENTFUL }} \
+          --dart-define=SPACE_ID_CONTENTFUL=${{ secrets.SPACE_ID_CONTENTFUL }} \
+          --dart-define=API_KEY=${{ secrets.APP_API_KEY_PROD }} \
+          --dart-define=SENTRY_DSN=${{ secrets.SENTRY_DSN_PROD }} \
+          .
+        timeout-minutes: 15
+
+      - name: Upload debug symbols to Sentry
+        run: dart run sentry_dart_plugin --ignore-missing
+        continue-on-error: true
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN_PROD }}
+          SENTRY_ORG: js-pecas-7l
+          SENTRY_PROJECT: app-js-production
+
+      - name: Upload Symbol Files
+        uses: actions/upload-artifact@v4
+        with:
+          name: symbols
+          path: ./android/app.arm64.symbols
+
+      - name: Sign App Bundle
+        uses: r0adkll/sign-android-release@v1
+        id: sign_app
+        with:
+          releaseDirectory: build/app/outputs/bundle/productionRelease/
+          signingKeyBase64: ${{ secrets.ANDROID_KEYSTORE_FILE_BASE64 }}
+          alias: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
+          keyStorePassword: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          keyPassword: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-app-bundle
+          path: ${{steps.sign_app.outputs.signedReleaseFile}}
+
+      - name: Upload to Play Store Alpha Track
+        uses: r0adkll/upload-google-play@v1.0.18
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.ANDROID_SERVICE_ACCOUNT_JSON }}
+          packageName: com.jspecas.app
+          releaseFiles: ${{steps.sign_app.outputs.signedReleaseFile}}
+          mappingFile: ./build/app/outputs/mapping/productionRelease/mapping.txt
+          whatsNewDirectory: ./whatsnew
+          track: alpha
+        timeout-minutes: 5
+
+  build_and_deploy_ios:
+    name: "Build and Deploy iOS"
+    runs-on: macos-latest
+    needs:
+      - bump_version
+    timeout-minutes: 180
+    env:
+      FLUTTER_VERSION: 3.24.2
+      FLUTTER_CHANNEL: stable
+      RUBY_VERSION: 2.7.2
+      XCODE_VERSION: 16.1
+      IPA_NAME: app.ipa
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  
+
+      - name: Update pubspec version
+        run: sed -i '' 's/99.99.99+99/${{ needs.bump_version.outputs.tag }}+110${{ github.run_number }}/g' pubspec.yaml
+
+      - name: Setup Xcode 💻
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: ${{ env.XCODE_VERSION }}
+
+      - name: Install the Apple certificate and provisioning profile
+        env:
+          IOS_BUILD_CERTIFICATE_BASE64: ${{ secrets.IOS_BUILD_CERTIFICATE_BASE64 }}
+          IOS_P12_PASSWORD: ${{ secrets.IOS_P12_PASSWORD }}
+          IOS_BUILD_PROVISION_PROFILE_BASE64: ${{ secrets.IOS_BUILD_PROVISION_PROFILE_BASE64 }}
+          IOS_KEYCHAIN_PASSWORD: ${{ secrets.IOS_KEYCHAIN_PASSWORD }}
+        run: |
+          # create variables
+          CERTIFICATE_PATH=$RUNNER_TEMP/build_certificate.p12
+          PP_PATH=$RUNNER_TEMP/build_pp.mobileprovision
+          KEYCHAIN_PATH=$RUNNER_TEMP/app-signing.keychain-db
+
+          # import certificate and provisioning profile from secrets
+          echo -n "$IOS_BUILD_CERTIFICATE_BASE64" | base64 --decode -o $CERTIFICATE_PATH
+          echo -n "$IOS_BUILD_PROVISION_PROFILE_BASE64" | base64 --decode -o $PP_PATH
+
+          # create temporary keychain
+          security create-keychain -p "$IOS_KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
+          security set-keychain-settings -lut 21600 $KEYCHAIN_PATH
+          security unlock-keychain -p "$IOS_KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
+
+          # import certificate to keychain
+          security import $CERTIFICATE_PATH -P "$IOS_P12_PASSWORD" -A -t cert -f pkcs12 -k $KEYCHAIN_PATH
+          security set-key-partition-list -S apple-tool:,apple: -k "$IOS_KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
+          security list-keychain -d user -s $KEYCHAIN_PATH
+
+          # apply provisioning profile
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          cp $PP_PATH ~/Library/MobileDevice/Provisioning\ Profiles
+
+          # test
+          ls ~/Library/MobileDevice/Provisioning\ Profiles
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: ${{ env.FLUTTER_CHANNEL }}
+        timeout-minutes: 10
+
+      - name: Install Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ env.RUBY_VERSION }}
+
+      - name: SSH Agent
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: |
+            ${{ secrets.SSH_DEPLOY_KEY }}
+
+      - name: Install Packages
+        run: flutter pub get
+
+      - name: Pod install
+        run: |
+          cd ios
+          pod deintegrate
+          pod install
+          cd ..
+
+      - name: Build iOS 📦
+        run: |
+          flutter build ios --release --flavor production \
+          --obfuscate --split-debug-info \
+          --no-pub \
+          --no-codesign \
+          --target lib/main_production.dart \
+          --dart-define=API_URL=${{ secrets.API_PATH }} \
+          --dart-define=APP_SECRET=${{ secrets.APP_SECRET }} \
+          --dart-define=ACCESS_TOKEN_CONTENTFUL=${{ secrets.ACCESS_TOKEN_CONTENTFUL }} \
+          --dart-define=ENVIRONMENT_CONTENTFUL=${{ secrets.ENVIRONMENT_CONTENTFUL }} \
+          --dart-define=SPACE_ID_CONTENTFUL=${{ secrets.SPACE_ID_CONTENTFUL }} \
+          --dart-define=API_KEY=${{ secrets.APP_API_KEY_PROD }} \
+          --dart-define=SENTRY_DSN=${{ secrets.SENTRY_DSN_PROD }} \
+          .
+        timeout-minutes: 35
+
+      - name: Xcode Build 🛠️
+        run: |
+          xcodebuild -workspace ios/Runner.xcworkspace \
+                     -scheme production \
+                     -sdk iphoneos \
+                     -configuration AppStoreDistribution \
+                     -allowProvisioningUpdates \
+                     DEVELOPMENT_TEAM="H847PD35QZ" \
+                     CODE_SIGN_IDENTITY="iPhone Distribution" \
+        timeout-minutes: 35
+
+      - name: Build xArchive ⬇️
+        run: |
+          mobileprovision_uuid=`/usr/libexec/PlistBuddy -c "Print UUID" /dev/stdin <<< $(/usr/bin/security cms -D -i ~/Library/MobileDevice/Provisioning\ Profiles/build_pp.mobileprovision)`
+
+          xcodebuild -workspace ios/Runner.xcworkspace \
+                     -scheme production \
+                     -configuration AppStoreDistribution \
+                     -sdk 'iphoneos' \
+                     -destination 'generic/platform=iOS' \
+                     -archivePath build-output/app.xcarchive \
+                     CODE_SIGN_IDENTITY="iPhone Distribution" \
+                     DEVELOPMENT_TEAM=H847PD35QZ \
+                     clean archive
+        timeout-minutes: 35
+
+
+      - name: Upload debug symbols to Sentry
+        run: dart run sentry_dart_plugin --ignore-missing
+        continue-on-error: true
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN_PROD }}
+          SENTRY_ORG: js-pecas-7l
+          SENTRY_PROJECT: app-js-production
+
+      # Build IPA
+      - name: Export IPA ⬇️
+        run: xcodebuild -exportArchive -archivePath build-output/app.xcarchive -exportPath build-output/ios -exportOptionsPlist ios/exportOptions.plist
+
+      - name: Upload IPA 🚀
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.IPA_NAME }}
+          path: build-output/ios/*.ipa
+
+      - name: Upload app to TestFlight 🚀
+        uses: apple-actions/upload-testflight-build@v1
+        with:
+          app-path: build-output/ios/Runner.ipa
+          issuer-id: ${{ secrets.IOS_ISSUER_ID }}
+          api-key-id: ${{ secrets.IOS_API_KEY_ID }}
+          api-private-key: ${{ secrets.IOS_API_PRIVATE_KEY }}
+        timeout-minutes: 10
+
+      - name: Upload app to TestFlight by xcrun ↗️
+        if: failure()
+        run: |
+          xcrun altool --output-format xml --upload-app --file "build-output/ios/Runner.ipa" --type ios --apiKey ${{ secrets.IOS_API_KEY_ID }} --apiIssuer ${{ secrets.IOS_ISSUER_ID }}
+        timeout-minutes: 25
+
+  build_and_deploy_web:
+    permissions: write-all
+    name: Build and Deploy Web
+    runs-on: ubuntu-latest
+    needs:
+      - bump_version
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Login to OCIR
+        uses: docker/login-action@v3
+        with:
+          registry: gru.ocir.io
+          username: ${{ secrets.OCI_USERNAME }}
+          password: ${{ secrets.OCI_TOKEN }}
+
+      - name: Metadata
+        id: metadata
+        uses: docker/metadata-action@v5
+        with:
+          images: gru.ocir.io/grj7uyekqpbi/app-forca-vendas
+          tags: ${{ needs.bump_version.outputs.tag }}
+
+      - name: Update pubspec version
+        run: sed -i 's/99.99.99+99/${{ needs.bump_version.outputs.tag }}+110${{ github.run_number }}/g' pubspec.yaml
+
+      - name: Build Docker Image
+        run: |
+          docker build -t gru.ocir.io/grj7uyekqpbi/app-forca-vendas \
+            --build-arg=APP_ENV='production' \
+            --build-arg=APP_SECRET="${{ secrets.APP_SECRET }}" \
+            --build-arg=API_URL="${{ secrets.API_PATH }}" \
+            --build-arg=ACCESS_TOKEN_CONTENTFUL="${{ secrets.ACCESS_TOKEN_CONTENTFUL }}" \
+            --build-arg=ENVIRONMENT_CONTENTFUL="${{ secrets.ENVIRONMENT_CONTENTFUL }}" \
+            --build-arg=SPACE_ID_CONTENTFUL="${{ secrets.SPACE_ID_CONTENTFUL }}" \
+            --build-arg=SSH_DEPLOY_KEY="${{ secrets.SSH_DEPLOY_KEY }}" \
+            --build-arg=API_KEY="${{ secrets.APP_API_KEY_PROD }}" \
+            --build-arg=SENTRY_DSN="${{ secrets.SENTRY_DSN_PROD }}" \
+            --build-arg=SENTRY_AUTH_TOKEN="${{ secrets.SENTRY_AUTH_TOKEN_PROD }}" \
+            --build-arg=SENTRY_ORG='js-pecas-7l' \
+            --build-arg=SENTRY_PROJECT='app-js-production' \
+            .
+        timeout-minutes: 8
+
+      - name: Tag Docker Image
+        run: docker tag gru.ocir.io/grj7uyekqpbi/app-forca-vendas:latest ${{ steps.metadata.outputs.tags }}
+
+      - name: Push With Tag
+        run: docker push ${{ steps.metadata.outputs.tags }}
+        timeout-minutes: 5
+
+      - name: Push Latest
+        run: docker push gru.ocir.io/grj7uyekqpbi/app-forca-vendas:latest
+        timeout-minutes: 5
+
+  github_release:
+    permissions: write-all
+    runs-on: ubuntu-latest
+    needs:
+      - bump_version
+    steps:
+      - name: Create Release
+        id: create_release
+        uses: actions/create-release@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ needs.bump_version.outputs.tag }}
+          release_name: Release ${{ needs.bump_version.outputs.version }}
+          draft: false
+          prerelease: false
+
+  send-message-android:
+    runs-on: ubuntu-latest
+    needs:
+      - github_release
+      - build_and_deploy_android
+      - bump_version
+    steps:
+      - name: Send Adaptive Card
+        run: |
+          curl -X POST \
+            -H "Content-Type: application/json" \
+            -d '{
+              "type": "message",
+              "attachments": [
+                {
+                  "contentType": "application/vnd.microsoft.card.adaptive",
+                  "content": {
+                    "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                    "type": "AdaptiveCard",
+                    "version": "1.4",
+                    "body": [
+                      {
+                        "type": "TextBlock",
+                        "text": "Atualização do Força de Vendas (APP) para a versão **${{ needs.bump_version.outputs.version }}** **PRODUÇÃO** concluída!",
+                        "wrap": true,
+                        "size": "medium",
+                        "weight": "bolder"
+                      },
+                      {
+                        "type": "TextBlock",
+                        "text": "${{ needs.build_and_deploy_android.outputs.release_notes }}",
+                        "wrap": true
+                      }
+                    ]
+                  }
+                }
+              ]
+            }' \
+            "${{ secrets.LOGIC_APP_URL }}"
+
+  send-message-ios:
+    runs-on: ubuntu-latest
+    needs:
+      - github_release
+      - build_and_deploy_ios
+      - bump_version
+    steps:
+      - name: Send Adaptive Card
+        run: |
+          curl -X POST \
+            -H "Content-Type: application/json" \
+            -d '{
+              "type": "message",
+              "attachments": [
+                {
+                  "contentType": "application/vnd.microsoft.card.adaptive",
+                  "content": {
+                    "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                    "type": "AdaptiveCard",
+                    "version": "1.4",
+                    "body": [
+                      {
+                        "type": "TextBlock",
+                        "text": "Atualização do Força de Vendas (iOS) para a versão **${{ needs.bump_version.outputs.version }}** **PRODUÇÃO** concluída!",
+                        "wrap": true,
+                        "size": "medium",
+                        "weight": "bolder"
+                      },
+                      {
+                        "type": "TextBlock",
+                        "wrap": true
+                      }
+                    ]
+                  }
+                }
+              ]
+            }' \
+            "${{ secrets.LOGIC_APP_URL }}"
+
+  send-message-web:
+    runs-on: ubuntu-latest
+    needs:
+      - github_release
+      - build_and_deploy_web
+      - bump_version
+    steps:
+      - name: Send Adaptive Card
+        run: |
+          curl -X POST \
+            -H "Content-Type: application/json" \
+            -d '{
+              "type": "message",
+              "attachments": [
+                {
+                  "contentType": "application/vnd.microsoft.card.adaptive",
+                  "content": {
+                    "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                    "type": "AdaptiveCard",
+                    "version": "1.4",
+                    "body": [
+                      {
+                        "type": "TextBlock",
+                        "text": "Atualização do Força de Vendas (WEB) para a versão **${{ needs.bump_version.outputs.version }}** **PRODUÇÃO** concluída!",
+                        "wrap": true,
+                        "size": "medium",
+                        "weight": "bolder"
+                      },
+                      {
+                        "type": "TextBlock",
+                        "wrap": true
+                      }
+                    ]
+                  }
+                }
+              ]
+            }' \
+            "${{ secrets.LOGIC_APP_URL }}"

@@ -1,0 +1,8 @@
+#!/bin/bash
+
+# Create directories
+mkdir -p data/{datasources,models,repositories}
+mkdir -p domain/{entities,repositories,usecases}
+mkdir -p presentation/{bloc,pages,widgets}
+
+echo "Directory structure generated successfully!"
