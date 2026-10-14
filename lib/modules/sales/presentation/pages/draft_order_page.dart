@@ -370,11 +370,8 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
             .toList(),
       );
 
-      // Pix antes do confirmar: o ERP recusa confirmar pedido Pix sem a
-      // cobrança. Reenvio não duplica — a API devolve a cobrança vigente.
-      final pix =
-          _ehPix(r.codtipvenda) ? await _api.gerarPix(pedido.nunota) : null;
-
+      // Pix: a API gera no confirmar, na ordem que a TOP exige (antes na
+      // 1002, depois na 1008), e devolve a cobrança junto.
       final confirmado = await _api.confirmar(pedido.nunota);
 
       // Só apaga o local depois de confirmado: se algo falhar no meio, o
@@ -383,9 +380,7 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
 
       if (!mounted) return;
       await _mostrarResultado(pedido);
-      // A API também gera o Pix no confirmar: cobre o aparelho cujo catálogo
-      // ainda não sabe que a negociação é Pix.
-      final cobranca = confirmado.pix ?? pix;
+      final cobranca = confirmado.pix;
       if (cobranca != null && mounted) {
         await Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => PixPage(inicial: cobranca, api: _api),
