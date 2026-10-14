@@ -384,8 +384,8 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
             .toList(),
       );
 
-      // Pix: a API gera no confirmar, na ordem que a TOP exige (antes na
-      // 1002, depois na 1008), e devolve a cobrança junto.
+      // Na 1008 o confirmar só tira a marca de rascunho: o pedido fica
+      // incluído e quem confirma é o ERP. Pix só vem se a API devolver.
       final confirmado = await _api.confirmar(pedido.nunota);
 
       // Só apaga o local depois de confirmado: se algo falhar no meio, o
