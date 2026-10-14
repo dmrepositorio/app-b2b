@@ -184,6 +184,9 @@ class _DashboardPageState extends State<DashboardPage> {
     }
 
     _tabIndex.value = index;
+    // Voltar ao Início refaz o resumo: visita agendada ou pedido enviado nas
+    // outras abas não apareciam até reabrir o app.
+    if (index == SellerShellTab.home.index) _carregarPainel();
   }
 
   void _switchTab(SellerShellTab tab) => _selectTab(tab.index);
@@ -493,7 +496,10 @@ class _DashboardPageState extends State<DashboardPage> {
         builder: (_) => VisitFormPage(sellerId: sellerId),
       ),
     );
-    if (saved == true) _visitsReload.value++;
+    if (saved == true) {
+      _visitsReload.value++;
+      _carregarPainel();
+    }
   }
 
   Future<void> _novoPedido() async {
@@ -503,7 +509,10 @@ class _DashboardPageState extends State<DashboardPage> {
     final criado = await _ordersNavKey.currentState?.push<bool>(
       MaterialPageRoute(builder: (_) => NewSalePage(sellerId: sellerId)),
     );
-    if (criado == true) _ordersReload.value++;
+    if (criado == true) {
+      _ordersReload.value++;
+      _carregarPainel();
+    }
   }
 
   Widget? _buildShellFabButton(SellerShellTab tab) {

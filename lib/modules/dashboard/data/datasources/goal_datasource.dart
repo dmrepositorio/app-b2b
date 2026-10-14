@@ -17,6 +17,13 @@ class SalesGoal {
   final double pedidosFaturar;
   final double devolucaoMes;
 
+  /// Pedidos digitados em qualquer status, hoje e no mês. O ERP só conta
+  /// pedido liberado (a faturar) ou faturado (venda); o recém-feito fica aqui.
+  final int pedidosHoje;
+  final double pedidosHojeValor;
+  final int pedidosMes;
+  final double pedidosMesValor;
+
   /// Dia da carga no ERP. Nulo quando o vendedor não aparece na carga.
   /// A carga é diária, então uma data velha significa número velho.
   final DateTime? datamov;
@@ -34,6 +41,10 @@ class SalesGoal {
     this.vendaMes = 0,
     this.pedidosFaturar = 0,
     this.devolucaoMes = 0,
+    this.pedidosHoje = 0,
+    this.pedidosHojeValor = 0,
+    this.pedidosMes = 0,
+    this.pedidosMesValor = 0,
     this.datamov,
     this.atualizadoEm,
   });
@@ -64,6 +75,12 @@ class SalesGoal {
           double.tryParse(json['pedidos_faturar']?.toString() ?? '') ?? 0,
       devolucaoMes:
           double.tryParse(json['devolucao_mes']?.toString() ?? '') ?? 0,
+      pedidosHoje: int.tryParse(json['pedidos_hoje']?.toString() ?? '') ?? 0,
+      pedidosHojeValor:
+          double.tryParse(json['pedidos_hoje_valor']?.toString() ?? '') ?? 0,
+      pedidosMes: int.tryParse(json['pedidos_mes']?.toString() ?? '') ?? 0,
+      pedidosMesValor:
+          double.tryParse(json['pedidos_mes_valor']?.toString() ?? '') ?? 0,
       datamov: datamov == null ? null : DateTime.tryParse(datamov),
       atualizadoEm:
           atualizado == null ? null : DateTime.tryParse(atualizado),

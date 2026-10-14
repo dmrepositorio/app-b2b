@@ -232,7 +232,19 @@ class _SellerReportsPageState extends State<SellerReportsPage> {
           ),
           const Gap(12),
           _linhaDetalhe(
-            'Venda hoje',
+            'Pedidos hoje',
+            meta == null
+                ? '—'
+                : '${meta.pedidosHoje} · ${_formatarMoeda(meta.pedidosHojeValor)}',
+          ),
+          _linhaDetalhe(
+            'Pedidos no mês',
+            meta == null
+                ? '—'
+                : '${meta.pedidosMes} · ${_formatarMoeda(meta.pedidosMesValor)}',
+          ),
+          _linhaDetalhe(
+            'Venda hoje (faturada)',
             meta == null ? '—' : _formatarMoeda(meta.vendaDia),
           ),
           _linhaDetalhe(
@@ -240,11 +252,11 @@ class _SellerReportsPageState extends State<SellerReportsPage> {
             meta == null ? '—' : _formatarMoeda(meta.metaDia),
           ),
           _linhaDetalhe(
-            'Venda no mês',
+            'Venda no mês (faturada)',
             meta == null ? '—' : _formatarMoeda(meta.vendaMes),
           ),
           _linhaDetalhe(
-            'Pedidos a faturar',
+            'A faturar (liberados)',
             meta == null ? '—' : _formatarMoeda(meta.pedidosFaturar),
           ),
           _linhaDetalhe(
@@ -252,7 +264,7 @@ class _SellerReportsPageState extends State<SellerReportsPage> {
             meta == null ? '—' : _formatarMoeda(meta.devolucaoMes),
           ),
           if (meta?.diasRestantes != null && meta!.diasRestantes > 0)
-            _linhaDetalhe('Dias restantes', '${meta.diasRestantes}'),
+            _linhaDetalhe('Dias úteis restantes', '${meta.diasRestantes}'),
           if (meta?.datamov != null)
             _linhaDetalhe(
               'Carga ERP',
