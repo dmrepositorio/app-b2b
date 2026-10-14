@@ -1,5 +1,6 @@
 // Flutter imports:
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 // Package imports:
 import 'package:gap/gap.dart';
@@ -159,9 +160,8 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
       frete: transportadoraDoCadastro ? 0 : (frete ?? r.frete),
       codemp: r.codemp,
       codvend: r.codvend,
-      codparctransp: transportadoraDoCadastro
-          ? null
-          : (codparctransp ?? r.codparctransp),
+      codparctransp:
+          transportadoraDoCadastro ? null : (codparctransp ?? r.codparctransp),
       nometransp:
           transportadoraDoCadastro ? null : (nometransp ?? r.nometransp),
       ciffob: transportadoraDoCadastro ? null : (ciffob ?? r.ciffob),
@@ -195,9 +195,7 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
     await _alterar(_com(
       codparc: escolhido.codparc,
       nomeparc: escolhido.nome,
-      itens: _rascunho!.itens
-          .map((i) => i.comPercentual(percentual))
-          .toList(),
+      itens: _rascunho!.itens.map((i) => i.comPercentual(percentual)).toList(),
       transportadoraDoCadastro: true,
     ));
   }
@@ -287,10 +285,26 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
     ));
   }
 
+  /// Quantidade digitada: fora do múltiplo sobe para o próximo válido,
+  /// como no site — o ERP recusa o pedido se sair do passo.
+  Future<void> _definirQuantidade(DraftItem item, int digitada) async {
+    final passo = item.agrupamentoMinimo;
+    final nova = digitada <= passo ? passo : (digitada / passo).ceil() * passo;
+    if (nova == item.quantidade) {
+      setState(() {});
+      return;
+    }
+
+    await _alterar(_com(
+      itens: _rascunho!.itens
+          .map((i) => i.codprod == item.codprod ? i.comQuantidade(nova) : i)
+          .toList(),
+    ));
+  }
+
   Future<void> _removerItem(DraftItem item) async {
     await _alterar(_com(
-      itens:
-          _rascunho!.itens.where((i) => i.codprod != item.codprod).toList(),
+      itens: _rascunho!.itens.where((i) => i.codprod != item.codprod).toList(),
     ));
   }
 
@@ -431,8 +445,7 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
             ...pedido.avisos.map(
               (aviso) => Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child:
-                    Text(aviso, style: Theme.of(dialog).textTheme.bodySmall),
+                child: Text(aviso, style: Theme.of(dialog).textTheme.bodySmall),
               ),
             ),
           ],
@@ -702,8 +715,7 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
             child: Text('Subtotal dos itens',
                 style: _estilo(13, cor: SoColor.muted)),
           ),
-          Text(_moeda(r.totalItens),
-              style: _estilo(14, peso: FontWeight.w600)),
+          Text(_moeda(r.totalItens), style: _estilo(14, peso: FontWeight.w600)),
         ],
       ),
       SoButton(
@@ -770,6 +782,7 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
                         ? null
                         : () => _mudarQuantidade(item, -1),
                     onMais: () => _mudarQuantidade(item, 1),
+                    onDigitar: (q) => _definirQuantidade(item, q),
                   ),
                   Expanded(
                     child: Text(
@@ -1051,7 +1064,8 @@ class _Selo extends StatelessWidget {
       ),
       child: Text(
         texto,
-        style: _estilo(11, peso: FontWeight.w600, cor: SoColor.muted, espaco: 1),
+        style:
+            _estilo(11, peso: FontWeight.w600, cor: SoColor.muted, espaco: 1),
       ),
     );
   }
@@ -1082,17 +1096,68 @@ class _IconeTopo extends StatelessWidget {
   }
 }
 
-/// − quantidade + numa pill com borda.
-class _Quantidade extends StatelessWidget {
+/// − quantidade + numa pill com borda. O número aceita digitação (vale ao
+/// confirmar no teclado ou sair do campo) e, no teclado físico, ↑/↓.
+class _Quantidade extends StatefulWidget {
   final int quantidade;
   final VoidCallback? onMenos;
   final VoidCallback onMais;
+  final ValueChanged<int> onDigitar;
 
   const _Quantidade({
     required this.quantidade,
     required this.onMenos,
     required this.onMais,
+    required this.onDigitar,
   });
+
+  @override
+  State<_Quantidade> createState() => _QuantidadeState();
+}
+
+class _QuantidadeState extends State<_Quantidade> {
+  late final _controller = TextEditingController(text: '${widget.quantidade}');
+  final _foco = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _foco.addListener(() {
+      if (_foco.hasFocus) {
+        _controller.selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: _controller.text.length,
+        );
+      } else {
+        _aplicar();
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(_Quantidade antigo) {
+    super.didUpdateWidget(antigo);
+    // Mudou por fora (− + ou setas): mostra a nova, mesmo com o campo em foco.
+    if (antigo.quantidade != widget.quantidade) {
+      _controller.text = '${widget.quantidade}';
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _foco.dispose();
+    super.dispose();
+  }
+
+  void _aplicar() {
+    final digitada = int.tryParse(_controller.text.trim());
+    if (digitada == null || digitada <= 0) {
+      _controller.text = '${widget.quantidade}';
+      return;
+    }
+    if (digitada != widget.quantidade) widget.onDigitar(digitada);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1117,16 +1182,35 @@ class _Quantidade extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          botao(Icons.remove_rounded, 'Diminuir', onMenos),
-          ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 28),
-            child: Text(
-              '$quantidade',
-              textAlign: TextAlign.center,
-              style: _estilo(14, peso: FontWeight.w600),
+          botao(Icons.remove_rounded, 'Diminuir', widget.onMenos),
+          SizedBox(
+            width: 44,
+            child: CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.arrowUp):
+                    widget.onMais,
+                if (widget.onMenos != null)
+                  const SingleActivator(LogicalKeyboardKey.arrowDown):
+                      widget.onMenos!,
+              },
+              child: TextField(
+                controller: _controller,
+                focusNode: _foco,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                textAlign: TextAlign.center,
+                style: _estilo(14, peso: FontWeight.w600),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  border: InputBorder.none,
+                  contentPadding: EdgeInsets.symmetric(vertical: 8),
+                ),
+                onSubmitted: (_) => _foco.unfocus(),
+              ),
             ),
           ),
-          botao(Icons.add_rounded, 'Aumentar', onMais),
+          botao(Icons.add_rounded, 'Aumentar', widget.onMais),
         ],
       ),
     );
@@ -1473,7 +1557,6 @@ class _SeloPix extends StatelessWidget {
     );
   }
 }
-
 
 String _moeda(num valor) => NumberFormat.currency(
       locale: 'pt_BR',

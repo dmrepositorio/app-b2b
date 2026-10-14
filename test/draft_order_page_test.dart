@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:app_jspecas/modules/sales/data/datasources/draft_local_datasource.dart';
 import 'package:app_jspecas/modules/sales/data/datasources/sales_datasource.dart';
@@ -27,8 +28,18 @@ class _RascunhosFake extends DraftLocalDatasource {
 class _CatalogoFake extends CatalogLocalDatasource {
   @override
   Future<List<Map<String, Object?>>> negociacoes() async => [
-        {'codtipvenda': 1, 'descricao': 'PIX - A VISTA', 'do_vendedor': 0, 'pix': 1},
-        {'codtipvenda': 2, 'descricao': 'VENDA - 28', 'do_vendedor': 1, 'pix': 0},
+        {
+          'codtipvenda': 1,
+          'descricao': 'PIX - A VISTA',
+          'do_vendedor': 0,
+          'pix': 1
+        },
+        {
+          'codtipvenda': 2,
+          'descricao': 'VENDA - 28',
+          'do_vendedor': 1,
+          'pix': 0
+        },
       ];
 
   @override
@@ -226,14 +237,66 @@ void main() {
     await saveFlowShot(tester, 'pedido_itens_pagamento');
   });
 
+  testWidgets('quantidade aceita digitar e as setas, no multiplo do item',
+      (tester) async {
+    telaDoDesign(tester);
+    final local = _RascunhosFake(rascunho(itens: const [
+      DraftItem(
+        codprod: 3981,
+        descricao: 'BICO INJETOR (GOL/PAR/SAV)',
+        quantidade: 2,
+        valorUnitario: 10,
+      ),
+      DraftItem(
+        codprod: 142469,
+        descricao: 'AUTOMATICO MOTOR PARTIDA BOSCH',
+        quantidade: 4,
+        valorUnitario: 10,
+        agrupamentoMinimo: 2,
+      ),
+    ]));
+    await tester.pumpWidget(tela(local.rascunho!, local: local));
+    await tester.pumpAndSettle();
+
+    int qtd(int codprod) => local.rascunho!.itens
+        .firstWhere((i) => i.codprod == codprod)
+        .quantidade;
+
+    // Digitado fora do múltiplo de 2 sobe para o próximo válido.
+    await tester.enterText(find.widgetWithText(TextField, '4'), '7');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(qtd(142469), 8);
+    expect(find.widgetWithText(TextField, '8'), findsOneWidget);
+
+    // Digitado livre no item sem agrupamento.
+    await tester.enterText(find.widgetWithText(TextField, '2'), '15');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(qtd(3981), 15);
+
+    // ↑ e ↓ com o campo em foco andam um passo.
+    await tester.tap(find.widgetWithText(TextField, '15'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pumpAndSettle();
+    expect(qtd(3981), 16);
+    expect(find.widgetWithText(TextField, '16'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(qtd(3981), 14);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('entrega lista as opcoes do cliente e grava a escolhida',
       (tester) async {
     telaDoDesign(tester);
     final client =
         FakeRestClient(getResponses: {'/carriers/opcoes': opcoesEntrega});
     final local = _RascunhosFake(rascunhoComCliente());
-    await tester.pumpWidget(
-        tela(local.rascunho!, client: client, local: local));
+    await tester
+        .pumpWidget(tela(local.rascunho!, client: client, local: local));
     await tester.pumpAndSettle();
 
     // O campo solto de frete saiu: o valor vem da opção escolhida.
