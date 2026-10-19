@@ -7,6 +7,39 @@ import 'package:app_jspecas/core/ui/social_ui.dart';
 
 final _moeda = NumberFormat.simpleCurrency(locale: 'pt_BR');
 
+/// Preço do produto; na promoção, o de tabela vem riscado antes.
+class PrecoProduto extends StatelessWidget {
+  final StockProduct produto;
+  final TextStyle? style;
+
+  const PrecoProduto({super.key, required this.produto, this.style});
+
+  @override
+  Widget build(BuildContext context) {
+    final preco = produto.preco;
+    final original = produto.precoOriginal;
+
+    return Text.rich(
+      TextSpan(
+        children: [
+          if (preco != null && original != null && original > preco)
+            TextSpan(
+              text: '${_moeda.format(original)}  ',
+              style: TextStyle(
+                fontSize: (style?.fontSize ?? 14) * 0.8,
+                fontWeight: FontWeight.w500,
+                color: SoColor.muted,
+                decoration: TextDecoration.lineThrough,
+              ),
+            ),
+          TextSpan(text: preco == null ? 'Sem preço' : _moeda.format(preco)),
+        ],
+      ),
+      style: style,
+    );
+  }
+}
+
 /// Linha de produto no estilo do pedido concorrente: unidade, desconto,
 /// stepper, preços, saldo e similares.
 class ProductOrderRow extends StatelessWidget {
@@ -109,8 +142,8 @@ class ProductOrderRow extends StatelessWidget {
                         Row(
                           children: [
                             Expanded(
-                              child: Text(
-                                unitario == null ? 'Sem preço' : _moeda.format(unitario),
+                              child: PrecoProduto(
+                                produto: produto,
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -321,8 +354,8 @@ class SimilarProductCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.labelSmall,
             ),
-            Text(
-              produto.preco == null ? 'Sem preço' : _moeda.format(produto.preco),
+            PrecoProduto(
+              produto: produto,
               style: theme.textTheme.labelMedium?.copyWith(
                 fontWeight: FontWeight.w700,
               ),

@@ -22,7 +22,13 @@ class StockProduct {
   ///
   /// Já é o preço do cliente quando a tabela dele foi informada; senão é o da
   /// tabela base.
+  ///
+  /// Na promoção vigente já é o preço promocional — é o que o ERP cobra.
   final double? preco;
+
+  /// Preço de tabela quando o produto está em promoção, para a tela riscar.
+  /// Nulo fora de promoção.
+  final double? precoOriginal;
 
   /// Preço da tabela base (CODTAB 0), do qual `preco` deriva. Vai junto para o
   /// pedido conseguir recalcular se o cliente mudar, sem voltar ao catálogo.
@@ -41,6 +47,7 @@ class StockProduct {
     this.unidade,
     required this.disponivel,
     this.preco,
+    this.precoOriginal,
     this.precoBase,
     this.agrupamentoMinimo,
   });
@@ -56,20 +63,29 @@ class StockProduct {
       preco: json['preco'] == null
           ? null
           : double.tryParse(json['preco'].toString()),
+      precoOriginal: json['preco_original'] == null
+          ? null
+          : double.tryParse(json['preco_original'].toString()),
       agrupamentoMinimo: json['agrupamento_minimo'] == null
           ? null
           : int.tryParse(json['agrupamento_minimo'].toString()),
     );
   }
 
-  StockProduct copyWith({double? disponivel}) => StockProduct(
+  StockProduct copyWith({
+    double? disponivel,
+    double? preco,
+    double? precoOriginal,
+  }) =>
+      StockProduct(
         codprod: codprod,
         descrprod: descrprod,
         referencia: referencia,
         marca: marca,
         unidade: unidade,
         disponivel: disponivel ?? this.disponivel,
-        preco: preco,
+        preco: preco ?? this.preco,
+        precoOriginal: precoOriginal ?? this.precoOriginal,
         precoBase: precoBase,
         agrupamentoMinimo: agrupamentoMinimo,
       );
@@ -132,6 +148,7 @@ class StockProductDetail extends StockProduct {
     super.unidade,
     required super.disponivel,
     super.preco,
+    super.precoOriginal,
     super.agrupamentoMinimo,
     this.complemento,
     this.ncm,
@@ -153,6 +170,7 @@ class StockProductDetail extends StockProduct {
       unidade: base.unidade,
       disponivel: base.disponivel,
       preco: base.preco,
+      precoOriginal: base.precoOriginal,
       agrupamentoMinimo: base.agrupamentoMinimo,
       complemento: json['complemento']?.toString(),
       ncm: json['ncm']?.toString(),
@@ -234,6 +252,41 @@ class StockDatasource {
     );
 
     return StockProductDetail.fromJson(response as Map<String, dynamic>);
+  }
+
+  /// Dos produtos informados, os que estão em promoção para o cliente:
+  /// `codprod -> (preco promocional, preco de tabela)`. O catálogo baixado não
+  /// sabe de promoção — ela muda todo dia —, então a tela pergunta à API pela
+  /// página que já tem. Sem internet devolve vazio e fica o preço do aparelho.
+  Future<Map<int, ({double preco, double original})>> promocoes({
+    required List<int> codprods,
+    required int codemp,
+    int? codparc,
+  }) async {
+    if (codprods.isEmpty) return const {};
+    try {
+      final response = await restClient.get(
+        '/products/promocoes',
+        queryParameters: {
+          'codprods': codprods.join(','),
+          'codemp': codemp,
+          if (codparc != null) 'codparc': codparc,
+        },
+      );
+      final map = response as Map<String, dynamic>;
+      final inner = map['data'] is Map
+          ? map['data'] as Map<String, dynamic>
+          : map;
+      return {
+        for (final e in ((inner['produtos'] as List?) ?? []).whereType<Map>())
+          int.parse(e['codprod'].toString()): (
+            preco: double.parse(e['preco'].toString()),
+            original: double.parse(e['preco_original'].toString()),
+          ),
+      };
+    } catch (_) {
+      return const {};
+    }
   }
 
   Future<List<StockProduct>> similares({

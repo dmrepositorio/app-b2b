@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 
 // Package imports:
 import 'package:gap/gap.dart';
-import 'package:intl/intl.dart';
 
 // Project imports:
 import 'package:app_jspecas/core/config/dependecy_injection.dart';
@@ -37,7 +36,6 @@ class StockDetailsPage extends StatefulWidget {
 }
 
 class _StockDetailsPageState extends State<StockDetailsPage> {
-  final _moeda = NumberFormat.simpleCurrency(locale: 'pt_BR');
 
   StockProductDetail? _produto;
   String? _erro;
@@ -356,10 +354,7 @@ class _StockDetailsPageState extends State<StockDetailsPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Preço', style: theme.textTheme.bodySmall),
-                Text(
-                  p.preco == null ? 'Sem preço' : _moeda.format(p.preco),
-                  style: theme.textTheme.titleLarge,
-                ),
+                PrecoProduto(produto: p, style: theme.textTheme.titleLarge),
                 // Sem cliente escolhido o preço vem da tabela genérica. Dizer
                 // isso evita o vendedor citar um valor que não é o do cliente.
                 Text(

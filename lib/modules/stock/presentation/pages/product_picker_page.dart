@@ -210,6 +210,28 @@ class _ProductPickerPageState extends State<ProductPickerPage> {
       }
       _carregando = false;
     });
+    unawaited(_aplicarPromocoes(itens));
+  }
+
+  /// O catálogo do aparelho não sabe de promoção; a API diz quais da página
+  /// estão em promoção para o cliente do pedido. Sem internet fica como está.
+  Future<void> _aplicarPromocoes(List<StockProduct> pagina) async {
+    final promocoes = await _api.promocoes(
+      codprods: pagina.map((p) => p.codprod).toList(),
+      codemp: _codemp,
+      codparc: _carrinho.atual?.codparc,
+    );
+    if (promocoes.isEmpty || !mounted) return;
+    setState(() {
+      for (var i = 0; i < _produtos.length; i++) {
+        final promo = promocoes[_produtos[i].codprod];
+        if (promo == null) continue;
+        _produtos[i] = _produtos[i].copyWith(
+          preco: promo.preco,
+          precoOriginal: promo.original,
+        );
+      }
+    });
   }
 
   /// Busca com número vai à API: lá ela traz também os similares (TGFPAL),
@@ -266,7 +288,11 @@ class _ProductPickerPageState extends State<ProductPickerPage> {
     });
     if (ja || _similares.containsKey(produto.codprod)) return;
     setState(() => _similaresCarregando.add(produto.codprod));
-    var lista = await _api.similares(codprod: produto.codprod, codemp: _codemp);
+    var lista = await _api.similares(
+      codprod: produto.codprod,
+      codemp: _codemp,
+      codparc: _carrinho.atual?.codparc,
+    );
     if (lista.isEmpty && (produto.marca ?? '').isNotEmpty) {
       lista = (await _local.buscar(marca: produto.marca, limit: 8))
           .where((p) => p.codprod != produto.codprod)
