@@ -17,6 +17,7 @@ class AppPermissions {
   static const checkinRegistrar = 'checkin.registrar';
   static const cadastroVisitaVer = 'cadastro_visita.ver';
   static const dashboardVer = 'dashboard.ver';
+  static const orcamentoAgenteUsar = 'orcamento.agente.usar';
 }
 
 /// Se a conta logada tem a permissão.

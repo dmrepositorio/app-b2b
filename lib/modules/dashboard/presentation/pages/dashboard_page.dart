@@ -24,6 +24,7 @@ import 'package:app_jspecas/modules/dashboard/presentation/widgets/seller_shell_
 import 'package:app_jspecas/core/auth/app_permissions.dart';
 import 'package:app_jspecas/modules/dashboard/data/datasources/dashboard_datasource.dart';
 import 'package:app_jspecas/modules/menu/presentation/bloc/menu_cubit.dart';
+import 'package:app_jspecas/modules/orcamento_agente/presentation/pages/orcamento_agente_page.dart';
 import 'package:app_jspecas/modules/sales/presentation/pages/new_sale_page.dart';
 import 'package:app_jspecas/modules/sales/presentation/pages/sales_orders_page.dart';
 import 'package:app_jspecas/modules/stock/presentation/pages/stock_page.dart';
@@ -261,6 +262,12 @@ class _DashboardPageState extends State<DashboardPage> {
   void _abrirCliente(int codparc) {
     _homeNavKey.currentState?.push(
       MaterialPageRoute(builder: (_) => CustomerDetailPage(codparc: codparc)),
+    );
+  }
+
+  void _abrirAgente() {
+    _homeNavKey.currentState?.push(
+      MaterialPageRoute(builder: (_) => const OrcamentoAgentePage()),
     );
   }
 
@@ -688,6 +695,21 @@ class _DashboardPageState extends State<DashboardPage> {
                 ],
               ),
               if (fab != null) Positioned(right: 20, bottom: 20, child: fab),
+              // Agente de orçamento, logo acima do "+" da home.
+              if (tab == SellerShellTab.home &&
+                  _pode(AppPermissions.orcamentoAgenteUsar))
+                Positioned(
+                  right: 24,
+                  bottom: 88,
+                  child: FloatingActionButton.small(
+                    heroTag: 'agente-orcamento',
+                    tooltip: 'Agente de orçamento',
+                    backgroundColor: SoColor.dark,
+                    foregroundColor: SoColor.onPrimary,
+                    onPressed: _abrirAgente,
+                    child: const Icon(Icons.auto_awesome_rounded),
+                  ),
+                ),
             ],
           ),
         );
