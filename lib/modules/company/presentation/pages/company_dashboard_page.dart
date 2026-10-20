@@ -15,6 +15,7 @@ import 'package:app_jspecas/modules/company/data/datasources/company_datasource.
 import 'package:app_jspecas/modules/menu/presentation/bloc/menu_cubit.dart';
 import 'package:app_jspecas/modules/sales/presentation/pages/sale_detail_page.dart';
 import 'package:app_jspecas/modules/sales/presentation/pages/sales_orders_page.dart';
+import 'package:app_jspecas/modules/stock/presentation/pages/stock_page.dart';
 
 /// Painel da empresa (B2B).
 class CompanyDashboardPage extends StatefulWidget {
@@ -77,6 +78,12 @@ class _CompanyDashboardPageState extends State<CompanyDashboardPage> {
       MaterialPageRoute(
         builder: (_) => SalesOrdersPage(customerId: customerId),
       ),
+    );
+  }
+
+  void _abrirOfertas() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const StockPage(ofertas: true)),
     );
   }
 
@@ -156,6 +163,39 @@ class _CompanyDashboardPageState extends State<CompanyDashboardPage> {
                   rodape: r.temLimite ? 'disponível' : 'não avaliado',
                 ),
               ),
+            ],
+          ),
+        ),
+        const Gap(24),
+        const SoSectionLabel('Atalhos'),
+        const Gap(8),
+        SoCard(
+          onTap: _abrirOfertas,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: const Row(
+            children: [
+              SoIconBubble(Icons.local_offer_outlined),
+              Gap(12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Ofertas',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: SoColor.ink,
+                      ),
+                    ),
+                    Text(
+                      'Produtos em promoção para a sua empresa',
+                      style: TextStyle(fontSize: 12, color: SoColor.muted),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: SoColor.muted),
             ],
           ),
         ),

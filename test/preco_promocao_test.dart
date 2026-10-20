@@ -31,6 +31,25 @@ void main() {
     expect(r, isEmpty);
   });
 
+  test('aba Ofertas pede só os produtos em promoção', () async {
+    final rest = FakeRestClient(getResponses: {
+      '/products': {
+        'produtos': [
+          {'codprod': 250, 'disponivel': 1, 'preco': 146.67, 'preco_original': 193.3204},
+        ],
+        'proximo': null,
+      },
+    });
+    final api = StockDatasource(restClient: rest);
+
+    final pagina = await api.search(codemp: 1, promocao: true);
+    await api.search(codemp: 1);
+
+    expect(rest.calls.first, contains('promocao: true'));
+    expect(rest.calls.last, isNot(contains('promocao')));
+    expect(pagina.produtos.single.precoOriginal, 193.3204);
+  });
+
   testWidgets('em promoção mostra o preço de tabela riscado', (tester) async {
     const produto = StockProduct(
       codprod: 3877,

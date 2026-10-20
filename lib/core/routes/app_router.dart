@@ -351,7 +351,10 @@ class AppRouter {
                 ? extra['term'] as String?
                 : state.uri.queryParameters['q'];
             return NoTransitionPage(
-              child: StockPage(initialTerm: term),
+              child: StockPage(
+                initialTerm: term,
+                ofertas: extra is Map && extra['ofertas'] == true,
+              ),
             );
           },
         ),

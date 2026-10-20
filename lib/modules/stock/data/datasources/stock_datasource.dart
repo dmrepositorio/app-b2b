@@ -217,11 +217,14 @@ class StockDatasource {
   ///
   /// `termo` vazio devolve a vitrine inteira. `depoisDe` é o cursor da rolagem
   /// infinita: o último `codprod` que a tela já tem.
+  ///
+  /// `promocao` traz só os produtos em promoção vigente — a aba Ofertas.
   Future<StockPage> search({
     String? termo,
     required int codemp,
     int? codparc,
     int? depoisDe,
+    bool promocao = false,
     int limit = 40,
   }) async {
     final response = await restClient.get(
@@ -231,6 +234,7 @@ class StockDatasource {
         'codemp': codemp,
         if (codparc != null) 'codparc': codparc,
         if (depoisDe != null) 'depois_de': depoisDe,
+        if (promocao) 'promocao': true,
         'limit': limit,
       },
     );

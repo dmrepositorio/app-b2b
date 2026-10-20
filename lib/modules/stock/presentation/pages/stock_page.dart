@@ -35,7 +35,15 @@ class StockPage extends StatefulWidget {
   /// Termo inicial (ex.: busca da home).
   final String? initialTerm;
 
-  const StockPage({super.key, this.datasource, this.initialTerm});
+  /// Abre na aba Ofertas (atalho da home).
+  final bool ofertas;
+
+  const StockPage({
+    super.key,
+    this.datasource,
+    this.initialTerm,
+    this.ofertas = false,
+  });
 
   @override
   State<StockPage> createState() => _StockPageState();
@@ -55,6 +63,9 @@ class _StockPageState extends State<StockPage> {
   bool _acabou = false;
   String? _mensagem;
   String _termo = '';
+
+  /// Aba Ofertas: só os produtos em promoção vigente.
+  late bool _ofertas = widget.ofertas;
 
   /// Ligado quando os resultados saíram do SQLite, e não da API. Importa
   /// dizer: o saldo é o da carga, não o do ERP agora.
@@ -222,26 +233,35 @@ class _StockPageState extends State<StockPage> {
     });
 
     final cursor = reiniciar ? null : _proximo;
+    // Trocar de aba no meio da resposta: a página que chega é da outra aba.
+    final ofertas = _ofertas;
 
     try {
       final pagina = await _api.search(
         termo: _termo.isEmpty ? null : _termo,
         codemp: _codemp,
         depoisDe: cursor,
+        promocao: ofertas,
       );
 
-      if (!mounted) return;
+      if (!mounted || ofertas != _ofertas) return;
       final base = pagina.produtos.where(_passaFiltroFicha).toList();
       setState(() {
         _doAparelho = false;
         _produtos.addAll(base);
         _proximo = pagina.proximo;
         _acabou = pagina.proximo == null;
-        _mensagem = _produtos.isEmpty ? 'Nenhum produto encontrado.' : null;
+        _mensagem = _produtos.isEmpty
+            ? (_ofertas
+                ? 'Nenhum produto em promoção agora.'
+                : 'Nenhum produto encontrado.')
+            : null;
       });
       unawaited(_hidratarSaldos(base));
     } catch (erro) {
-      if (_produtosSalvos > 0) {
+      // O catálogo do aparelho não sabe de promoção — ela muda todo dia.
+      // Cair nele aqui mostraria o catálogo inteiro como se fosse oferta.
+      if (_produtosSalvos > 0 && !ofertas) {
         await _carregarLocal(cursor: cursor);
         return;
       }
@@ -251,12 +271,17 @@ class _StockPageState extends State<StockPage> {
         if (_produtos.isEmpty) {
           _mensagem = erro is ServerException
               ? erro.message
-              : 'Sem conexão e sem catálogo no aparelho.\n'
-                  'Baixe o catálogo enquanto tem internet.';
+              : _ofertas
+                  ? 'Sem conexão. As ofertas precisam de internet.'
+                  : 'Sem conexão e sem catálogo no aparelho.\n'
+                      'Baixe o catálogo enquanto tem internet.';
         }
       });
     } finally {
-      if (mounted) setState(() => _carregando = false);
+      if (mounted) {
+        setState(() => _carregando = false);
+        if (ofertas != _ofertas) unawaited(_carregar(reiniciar: true));
+      }
     }
   }
 
@@ -481,6 +506,21 @@ class _StockPageState extends State<StockPage> {
               ],
             ),
           ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: SoPills(
+                tabs: const ['Todos', 'Ofertas'],
+                activeIndex: _ofertas ? 1 : 0,
+                onSelect: (i) {
+                  if ((i == 1) == _ofertas) return;
+                  setState(() => _ofertas = i == 1);
+                  _carregar(reiniciar: true);
+                },
+              ),
+            ),
           ),
           Expanded(
             child: SoSwitch(

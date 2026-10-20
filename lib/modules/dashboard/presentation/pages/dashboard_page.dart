@@ -210,16 +210,21 @@ class _DashboardPageState extends State<DashboardPage> {
   void _abrirClientes() => _switchTab(SellerShellTab.clientes);
 
   /// Consulta de produto e estoque, onde fica a carga do catálogo offline.
-  void _abrirProdutos({String? term}) {
+  void _abrirProdutos({String? term, bool ofertas = false}) {
     final q = term?.trim();
-    final extra = (q == null || q.isEmpty) ? null : {'term': q};
+    final extra = {
+      if (q != null && q.isNotEmpty) 'term': q,
+      if (ofertas) 'ofertas': true,
+    };
     final router = GoRouter.maybeOf(context);
     if (router != null) {
-      router.pushRoute(AppRoutes.stock, extra: extra);
+      router.pushRoute(AppRoutes.stock, extra: extra.isEmpty ? null : extra);
       return;
     }
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => StockPage(initialTerm: q)),
+      MaterialPageRoute(
+        builder: (_) => StockPage(initialTerm: q, ofertas: ofertas),
+      ),
     );
   }
 
@@ -428,6 +433,7 @@ class _DashboardPageState extends State<DashboardPage> {
           onVisita: _abrirVisitas,
           onCliente: _abrirClientes,
           onProdutos: _abrirProdutos,
+          onOfertas: () => _abrirProdutos(ofertas: true),
           onCheckin: _checkin,
         ),
         if (painel != null) ...[
@@ -887,6 +893,7 @@ class _AtalhosRow extends StatelessWidget {
   final VoidCallback onVisita;
   final VoidCallback onCliente;
   final VoidCallback onProdutos;
+  final VoidCallback onOfertas;
   final VoidCallback onCheckin;
 
   const _AtalhosRow({
@@ -894,6 +901,7 @@ class _AtalhosRow extends StatelessWidget {
     required this.onVisita,
     required this.onCliente,
     required this.onProdutos,
+    required this.onOfertas,
     required this.onCheckin,
   });
 
@@ -904,40 +912,44 @@ class _AtalhosRow extends StatelessWidget {
       (Icons.event_outlined, 'Visita', onVisita),
       (Icons.person_add_alt_outlined, 'Cliente', onCliente),
       (Icons.inventory_2_outlined, 'Produtos', onProdutos),
+      (Icons.local_offer_outlined, 'Ofertas', onOfertas),
       (Icons.where_to_vote_outlined, 'Check-in', onCheckin),
     ];
 
-    return Row(
-      children: [
-        for (var i = 0; i < atalhos.length; i++) ...[
-          if (i > 0) const Gap(8),
-          Expanded(
-            child: SoCard(
-              onTap: atalhos[i].$3,
-              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SoIconBubble(atalhos[i].$1, size: 40),
-                  const Gap(8),
-                  Text(
-                    atalhos[i].$2,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontFamily: soFontFamily,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: SoColor.ink,
+    // Duas linhas de três: com seis numa linha só os rótulos cortavam.
+    Widget linha(int de) => Row(
+        children: [
+          for (var i = de; i < de + 3; i++) ...[
+            if (i > de) const Gap(8),
+            Expanded(
+              child: SoCard(
+                onTap: atalhos[i].$3,
+                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SoIconBubble(atalhos[i].$1, size: 40),
+                    const Gap(8),
+                    Text(
+                      atalhos[i].$2,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: soFontFamily,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: SoColor.ink,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
+          ],
         ],
-      ],
-    );
+      );
+
+    return Column(children: [linha(0), const Gap(8), linha(3)]);
   }
 }
 
