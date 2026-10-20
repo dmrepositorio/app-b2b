@@ -793,23 +793,46 @@ class _Produto extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          produto.descrprod ?? '#${produto.codprod}',
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: SoColor.ink,
+        ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Image.network(
+              stockProductImageUrl(produto.codprod),
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const ColoredBox(
+                color: SoColor.offWhite,
+                child: Icon(Icons.image_outlined, color: SoColor.muted),
+              ),
+            ),
           ),
         ),
-        Text(
-          '#${produto.codprod} · ${produto.referencia ?? '—'} · '
-          '${produto.marca ?? '—'} · estoque ${produto.disponivel.toStringAsFixed(0)}',
-          style: const TextStyle(fontSize: 12, color: SoColor.muted),
+        const Gap(10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                produto.descrprod ?? '#${produto.codprod}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: SoColor.ink,
+                ),
+              ),
+              Text(
+                '#${produto.codprod} · ${produto.referencia ?? '—'} · '
+                '${produto.marca ?? '—'} · estoque ${produto.disponivel.toStringAsFixed(0)}',
+                style: const TextStyle(fontSize: 12, color: SoColor.muted),
+              ),
+            ],
+          ),
         ),
       ],
     );
