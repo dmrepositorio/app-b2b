@@ -56,6 +56,7 @@ Map<String, dynamic> trabalhoJson() => {
           'situacao': 'nao_encontrado',
           'produto': null,
           'opcoes': [],
+          'nota': 'Existe inativo no cadastro: #111799 PERAMD3302.',
         },
       ],
     };
@@ -87,6 +88,7 @@ void main() {
     ]);
     expect(t.itens.first.produto?.preco, 257.77);
     expect(t.itens[1].opcoes, hasLength(2));
+    expect(t.itens[2].nota, contains('inativo'));
   });
 
   testWidgets('mostra os grupos e soma a duvida escolhida no total',

@@ -631,6 +631,15 @@ class _ItemCard extends StatelessWidget {
                         'L${item.linha} · ${item.quantidade}× $pedido',
                         style: const TextStyle(fontSize: 12, color: SoColor.muted),
                       ),
+                      if (item.nota != null)
+                        Text(
+                          item.nota!,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: SoColor.primary,
+                          ),
+                        ),
                       if (produto != null) ...[
                         const Gap(4),
                         _Produto(produto: produto),

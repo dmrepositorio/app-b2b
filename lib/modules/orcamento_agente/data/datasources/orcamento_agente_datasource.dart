@@ -20,6 +20,9 @@ class ItemOrcamento {
   /// Candidatos quando é dúvida: o agente não escolhe por ele.
   final List<StockProduct> opcoes;
 
+  /// Outra marca, ou o código existe inativo no cadastro.
+  final String? nota;
+
   const ItemOrcamento({
     required this.linha,
     this.codigo,
@@ -28,6 +31,7 @@ class ItemOrcamento {
     required this.situacao,
     this.produto,
     this.opcoes = const [],
+    this.nota,
   });
 
   factory ItemOrcamento.fromJson(Map<String, dynamic> json) {
@@ -50,6 +54,7 @@ class ItemOrcamento {
           .map(produto)
           .whereType<StockProduct>()
           .toList(),
+      nota: json['nota']?.toString(),
     );
   }
 }
