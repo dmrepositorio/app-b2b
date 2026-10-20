@@ -58,6 +58,12 @@ class ItemOrcamento {
 class TrabalhoOrcamento {
   final String id;
 
+  /// Nome do arquivo (ou "Pedido colado em …").
+  final String? nome;
+
+  /// Cliente cujo preço foi usado; nulo é a tabela base.
+  final int? codparc;
+
   /// lendo · buscando · pronto · erro
   final String status;
   final String? erro;
@@ -67,6 +73,8 @@ class TrabalhoOrcamento {
 
   const TrabalhoOrcamento({
     required this.id,
+    this.nome,
+    this.codparc,
     required this.status,
     this.erro,
     this.total = 0,
@@ -79,6 +87,8 @@ class TrabalhoOrcamento {
   factory TrabalhoOrcamento.fromJson(Map<String, dynamic> json) =>
       TrabalhoOrcamento(
         id: json['id'].toString(),
+        nome: json['nome']?.toString(),
+        codparc: int.tryParse('${json['codparc']}'),
         status: json['status']?.toString() ?? 'erro',
         erro: json['erro']?.toString(),
         total: int.tryParse(json['total'].toString()) ?? 0,
@@ -90,8 +100,44 @@ class TrabalhoOrcamento {
       );
 }
 
+/// Um orçamento na lista da tela inicial.
+class ResumoOrcamento {
+  final String id;
+  final String nome;
+  final int? codparc;
+
+  /// lendo · buscando · pronto
+  final String status;
+  final DateTime? criadoEm;
+  final int itens;
+  final int encontrados;
+
+  const ResumoOrcamento({
+    required this.id,
+    required this.nome,
+    this.codparc,
+    required this.status,
+    this.criadoEm,
+    this.itens = 0,
+    this.encontrados = 0,
+  });
+
+  bool get pronto => status == 'pronto';
+
+  factory ResumoOrcamento.fromJson(Map<String, dynamic> json) =>
+      ResumoOrcamento(
+        id: json['id'].toString(),
+        nome: json['nome']?.toString() ?? 'Orçamento',
+        codparc: int.tryParse('${json['codparc']}'),
+        status: json['status']?.toString() ?? 'pronto',
+        criadoEm: DateTime.tryParse('${json['criado_em']}')?.toLocal(),
+        itens: int.tryParse('${json['itens']}') ?? 0,
+        encontrados: int.tryParse('${json['encontrados']}') ?? 0,
+      );
+}
+
 /// Agente de orçamento: manda o pedido do cliente (texto ou planilha) e
-/// acompanha a busca de cada item. Só consulta — não mexe no carrinho.
+/// acompanha a busca de cada item. Os prontos ficam salvos no servidor.
 class OrcamentoAgenteDatasource {
   final RestClient restClient;
 
@@ -126,6 +172,17 @@ class OrcamentoAgenteDatasource {
   Future<TrabalhoOrcamento> consultar(String id) async {
     final response = await restClient.get('/orcamento-agente/$id');
     return TrabalhoOrcamento.fromJson(_dados(response));
+  }
+
+  /// Os orçamentos do vendedor, do mais novo ao mais velho.
+  Future<List<ResumoOrcamento>> listar() async {
+    final response = await restClient.get('/orcamento-agente');
+    final map = response is Map ? response : const {};
+    final lista = response is List ? response : (map['data'] as List? ?? []);
+    return lista
+        .whereType<Map>()
+        .map((e) => ResumoOrcamento.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
   }
 
   Map<String, dynamic> _dados(dynamic response) {

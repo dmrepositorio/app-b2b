@@ -59,6 +59,30 @@ class CartSession {
     required int codvend,
   }) async {
     final r = await garantir(codemp: codemp, codvend: codvend);
+    final itens = [...r.itens];
+    _aplicar(itens, produto, quantidade);
+    await _gravar(r, itens);
+  }
+
+  /// Soma vários produtos ao carrinho gravando uma vez só: o orçamento do
+  /// agente manda centenas de itens de uma vez.
+  Future<void> somar({
+    required List<(StockProduct, int)> itens,
+    required int codemp,
+    required int codvend,
+  }) async {
+    final r = await garantir(codemp: codemp, codvend: codvend);
+    final atuais = [...r.itens];
+    for (final (produto, quantidade) in itens) {
+      final ix = atuais.indexWhere((i) => i.codprod == produto.codprod);
+      final ja = ix >= 0 ? atuais[ix].quantidade : 0;
+      _aplicar(atuais, produto, ja + quantidade);
+    }
+    await _gravar(r, atuais);
+  }
+
+  /// Quantidade no múltiplo do agrupamento; 0 tira o item.
+  void _aplicar(List<DraftItem> itens, StockProduct produto, int quantidade) {
     final passo = produto.agrupamentoMinimo ?? 1;
     var qtd = quantidade;
     if (qtd > 0 && qtd < passo) qtd = passo;
@@ -66,7 +90,6 @@ class CartSession {
       qtd = (qtd ~/ passo) * passo;
     }
 
-    final itens = [...r.itens];
     final ix = itens.indexWhere((i) => i.codprod == produto.codprod);
     if (qtd <= 0) {
       if (ix >= 0) itens.removeAt(ix);
@@ -86,7 +109,9 @@ class CartSession {
         itens.add(item);
       }
     }
+  }
 
+  Future<void> _gravar(DraftOrder r, List<DraftItem> itens) async {
     _atual = DraftOrder(
       uuid: r.uuid,
       codparc: r.codparc,
