@@ -53,6 +53,9 @@ class _OrcamentoAgentePageState extends State<OrcamentoAgentePage> {
   bool _enviando = false;
   bool _criandoPedido = false;
   Timer? _consulta;
+
+  /// Recarrega a lista enquanto um orçamento roda em segundo plano.
+  Timer? _recarga;
   final Map<int, StockProduct> _escolhas = {};
   final Map<int, bool> _marcados = {};
   final Map<int, int> _quantidades = {};
@@ -86,6 +89,7 @@ class _OrcamentoAgentePageState extends State<OrcamentoAgentePage> {
   @override
   void dispose() {
     _consulta?.cancel();
+    _recarga?.cancel();
     _texto.dispose();
     _busca.dispose();
     super.dispose();
@@ -94,7 +98,14 @@ class _OrcamentoAgentePageState extends State<OrcamentoAgentePage> {
   Future<void> _carregarLista() async {
     try {
       final lista = await _api.listar();
-      if (mounted) setState(() => _lista = lista);
+      if (!mounted) return;
+      setState(() => _lista = lista);
+      _recarga?.cancel();
+      if (lista.any((r) => r.rodando)) {
+        _recarga = Timer(const Duration(seconds: 5), () {
+          if (mounted && _trabalho == null) _carregarLista();
+        });
+      }
     } catch (_) {
       // Sem a lista, o formulário continua servindo.
     }
@@ -371,7 +382,9 @@ class _OrcamentoAgentePageState extends State<OrcamentoAgentePage> {
                             r.codparc == null ? 'tabela base' : 'cliente #${r.codparc}',
                             r.pronto
                                 ? '${r.itens} itens · ${r.encontrados} encontrados'
-                                : 'processando…',
+                                : r.status == 'erro'
+                                    ? 'falhou'
+                                    : 'processando…',
                           ].join(' · '),
                           style: const TextStyle(fontSize: 12, color: SoColor.muted),
                         ),
@@ -445,6 +458,11 @@ class _OrcamentoAgentePageState extends State<OrcamentoAgentePage> {
                     value: t.total == 0 ? null : t.feitos / t.total,
                     color: SoColor.primary,
                     backgroundColor: SoColor.primaryTint,
+                  ),
+                  const Gap(6),
+                  const Text(
+                    'Pode sair desta tela: o orçamento continua e aparece na lista quando ficar pronto.',
+                    style: TextStyle(fontSize: 12, color: SoColor.muted),
                   ),
                 ],
               ),

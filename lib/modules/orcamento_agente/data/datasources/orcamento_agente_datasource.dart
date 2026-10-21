@@ -111,7 +111,7 @@ class ResumoOrcamento {
   final String nome;
   final int? codparc;
 
-  /// lendo · buscando · pronto
+  /// lendo · buscando · pronto · erro
   final String status;
   final DateTime? criadoEm;
   final int itens;
@@ -128,6 +128,7 @@ class ResumoOrcamento {
   });
 
   bool get pronto => status == 'pronto';
+  bool get rodando => status == 'lendo' || status == 'buscando';
 
   factory ResumoOrcamento.fromJson(Map<String, dynamic> json) =>
       ResumoOrcamento(
