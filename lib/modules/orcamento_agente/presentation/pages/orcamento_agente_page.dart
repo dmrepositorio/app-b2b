@@ -122,7 +122,7 @@ class _OrcamentoAgentePageState extends State<OrcamentoAgentePage> {
   Future<void> _anexar() async {
     final r = await FilePicker.pickFiles(
       type: FileType.custom,
-      allowedExtensions: const ['xlsx', 'csv'],
+      allowedExtensions: const ['xlsx', 'csv', 'docx'],
       withData: true,
     );
     final f = r?.files.single;
@@ -333,7 +333,7 @@ class _OrcamentoAgentePageState extends State<OrcamentoAgentePage> {
         const Gap(12),
         SoButton(
           label: _planilha == null
-              ? 'Anexar planilha (.xlsx ou .csv)'
+              ? 'Anexar planilha ou Word (.xlsx, .csv, .docx)'
               : 'Planilha: ${_planilha!.nome}',
           icon: Icons.attach_file_rounded,
           variant: SoButtonVariant.outline,
