@@ -214,6 +214,12 @@ class AuthRepositoryImpl implements AuthRepository {
   @override
   Future<Either<Failure, void>> signOut() async {
     try {
+      // Antes de apagar o token, que vai junto. Sem rede ou já vencida, sai
+      // do mesmo jeito: a sessão cai sozinha no servidor.
+      try {
+        await remoteAuthDatasource.signOut();
+      } catch (_) {}
+
       final deleteUserResult = await localAuthDatasource.deleteUser();
       final deleteTokenResult = await localAuthDatasource.deleteAccessToken();
 

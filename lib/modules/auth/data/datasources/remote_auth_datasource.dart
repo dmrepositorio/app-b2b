@@ -56,6 +56,9 @@ abstract class RemoteAuthDatasource {
   });
 
   Future<Components> fetchSignInComponents();
+
+  /// Encerra a sessão no servidor: o token deixa de valer na hora.
+  Future<void> signOut();
 }
 
 class RemoteAuthDatasourceImpl implements RemoteAuthDatasource {
@@ -233,5 +236,10 @@ class RemoteAuthDatasourceImpl implements RemoteAuthDatasource {
     final responde = await _repositoryContentFul.fetchSignInComponents();
 
     return responde;
+  }
+
+  @override
+  Future<void> signOut() async {
+    await restClient.post('/gateway/logout');
   }
 }

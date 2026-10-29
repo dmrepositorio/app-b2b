@@ -95,6 +95,15 @@ class _SignInPageState extends State<SignInPage> {
             }
 
             if (state is SignInSuccess) {
+              // Sessão que caiu volta para a tela onde o vendedor estava.
+              final voltar =
+                  GoRouterState.of(context).uri.queryParameters['voltar'];
+              if (voltar != null &&
+                  voltar.startsWith('/') &&
+                  !voltar.startsWith(AppRoutes.signIn.path)) {
+                context.go(voltar);
+                return;
+              }
               log('Success going to dashboard');
               context.go(AppRoutes.dashboard.path);
             }

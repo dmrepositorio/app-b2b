@@ -15,6 +15,7 @@ import 'package:pretty_dio_logger/pretty_dio_logger.dart';
 
 // Project imports:
 import 'package:app_jspecas/core/config/dio/interceptors/authorization_header_interceptor.dart';
+import 'package:app_jspecas/core/config/dio/interceptors/session_expired_interceptor.dart';
 import 'package:url_strategy/url_strategy.dart';
 
 // Project imports:
@@ -72,6 +73,7 @@ class CoreDependencyInjection implements DependencyInjection {
         // nas rotas de catálogo, clientes, pedidos, agenda, check-in e
         // cadastro de visita — sem isto elas respondem 401.
         AuthorizationHeaderInterceptor(),
+        SessionExpiredInterceptor(),
         //TODO: interceptor desativado
         // RefreshTokenInterceptor(),
       ]);
