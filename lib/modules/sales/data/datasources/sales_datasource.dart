@@ -132,6 +132,59 @@ class Negotiation {
 
 /// Uma forma de entrega para o cliente: retirar na Social, Social-Redespacho
 /// ou transportadora com rota até a cidade dele — a mesma lista do ERP.
+/// Endereço onde o pedido é entregue. `codcontato` nulo = o do cadastro.
+class EnderecoEntrega {
+  final int? codcontato;
+  final String? descricao;
+  final String? cep;
+  final String? logradouro;
+  final String? numero;
+  final String? complemento;
+  final String? bairro;
+  final int? codcid;
+  final String? cidade;
+  final String? uf;
+
+  const EnderecoEntrega({
+    this.codcontato,
+    this.descricao,
+    this.cep,
+    this.logradouro,
+    this.numero,
+    this.complemento,
+    this.bairro,
+    this.codcid,
+    this.cidade,
+    this.uf,
+  });
+
+  factory EnderecoEntrega.fromJson(Map<String, dynamic> j) => EnderecoEntrega(
+        codcontato: j['codcontato'] == null ? null : int.tryParse('${j['codcontato']}'),
+        descricao: j['descricao'] as String?,
+        cep: j['cep'] as String?,
+        logradouro: j['logradouro'] as String?,
+        numero: j['numero']?.toString(),
+        complemento: j['complemento'] as String?,
+        bairro: j['bairro'] as String?,
+        codcid: j['codcid'] == null ? null : int.tryParse('${j['codcid']}'),
+        cidade: j['cidade'] as String?,
+        uf: j['uf'] as String?,
+      );
+
+  /// "Rua 5, 2000 · Setor Oeste".
+  String get linha => [
+        [logradouro, numero].where((p) => p != null && p.isNotEmpty).join(', '),
+        bairro,
+      ].where((p) => p != null && p.isNotEmpty).join(' · ');
+}
+
+class CidadeEntrega {
+  final int codcid;
+  final String nome;
+
+  const CidadeEntrega({required this.codcid, required this.nome});
+}
+
 /// O que o vendedor vê ao escolher o cliente: situação na Social, crédito de
 /// devolução e cidade–UF. `bloqueado` é só aviso — o pedido segue para o ERP.
 class SituacaoCliente {
@@ -415,6 +468,7 @@ class SalesDatasource {
     required int codtipvenda,
     double? vlrfrete,
     int? codparctransp,
+    int? codcontatoEntrega,
     required List<SaleItem> itens,
     String? uuid,
     int? revisao,
@@ -431,6 +485,8 @@ class SalesDatasource {
         if (vlrfrete != null && vlrfrete > 0) 'vlrfrete': vlrfrete,
         // Sem ela o ERP usa a transportadora do cadastro do cliente.
         if (codparctransp != null) 'codparctransp': codparctransp,
+        // Endereço salvo do cliente; sem ele, entrega no do cadastro.
+        if (codcontatoEntrega != null) 'codcontato_entrega': codcontatoEntrega,
         'itens': itens
             .map((i) => {
                   'codprod': i.codprod,
@@ -446,15 +502,73 @@ class SalesDatasource {
 
   /// Formas de entrega do cliente com o frete que o ERP calcula para este
   /// total. Online: depende de rota, cidade e tabela que só o ERP tem.
-  Future<List<OpcaoEntrega>> opcoesEntrega(int codparc, double total) async {
+  ///
+  /// `codcid`: cidade de entrega escolhida; sem ela, a do cadastro do cliente.
+  Future<List<OpcaoEntrega>> opcoesEntrega(
+    int codparc,
+    double total, {
+    int? codcid,
+  }) async {
     final response = await restClient.get(
       '/carriers/opcoes',
-      queryParameters: {'codparc': codparc, 'total': total},
+      queryParameters: {
+        'codparc': codparc,
+        'total': total,
+        if (codcid != null) 'codcid': codcid,
+      },
     );
 
     return (response as List)
         .map((e) => OpcaoEntrega.fromJson(e as Map<String, dynamic>))
         .toList();
+  }
+
+  /// Endereços de entrega do cliente: o do cadastro (primeiro, sem
+  /// `codcontato`) e os salvos no ERP.
+  Future<List<EnderecoEntrega>> enderecosEntrega(int codparc) async {
+    final response = await restClient.get('/customers/$codparc/enderecos');
+    return (response as List)
+        .map((e) => EnderecoEntrega.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// Cidades da UF do cliente: entrega só na mesma UF (fiscal).
+  Future<({String uf, List<CidadeEntrega> cidades})> cidadesEntrega(
+      int codparc) async {
+    final response =
+        await restClient.get('/customers/$codparc/cidades') as Map<String, dynamic>;
+    return (
+      uf: response['uf'] as String,
+      cidades: (response['cidades'] as List)
+          .map((c) => CidadeEntrega(
+                codcid: int.parse('${c['codcid']}'),
+                nome: '${c['nome']}',
+              ))
+          .toList(),
+    );
+  }
+
+  /// Cadastra o endereço no ERP (vira contato do cliente) e devolve ele.
+  /// Rua, bairro e cidade saem do CEP; `codcid` trava na cidade escolhida.
+  Future<EnderecoEntrega> criarEnderecoEntrega(
+    int codparc, {
+    required String cep,
+    required String numero,
+    String? complemento,
+    String? descricao,
+    int? codcid,
+  }) async {
+    final response = await restClient.post(
+      '/customers/$codparc/enderecos',
+      body: {
+        'cep': cep,
+        'numero': numero,
+        if (complemento != null && complemento.isNotEmpty) 'complemento': complemento,
+        if (descricao != null && descricao.isNotEmpty) 'descricao': descricao,
+        if (codcid != null) 'codcid': codcid,
+      },
+    );
+    return EnderecoEntrega.fromJson(response as Map<String, dynamic>);
   }
 
   /// Situação, crédito e cidade do cliente. Online: vem do ERP.

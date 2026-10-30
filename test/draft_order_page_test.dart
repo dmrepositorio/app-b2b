@@ -157,6 +157,7 @@ Future<void> abrirEntrega(WidgetTester tester) async {
 
 void main() {
   situacaoDoClienteTests();
+  enderecoDeEntregaTests();
 
   testWidgets('rascunho vazio segue o design e nao deixa enviar',
       (tester) async {
@@ -430,5 +431,166 @@ void situacaoDoClienteTests() {
 
     expect(find.textContaining('Crédito:'), findsNothing);
     expect(find.text('AUTO PECAS EXEMPLO'), findsOneWidget);
+  });
+}
+
+/// Endereços reais do cliente 30000 (GO) na homologação: o do cadastro em
+/// Goiânia e um salvo em Jataí.
+const enderecosCliente = [
+  {
+    'codcontato': null,
+    'descricao': 'Endereço do cadastro',
+    'logradouro': 'RUA 5',
+    'numero': '10',
+    'bairro': 'SETOR OESTE',
+    'codcid': 1,
+    'cidade': 'Goiania',
+    'uf': 'GO',
+  },
+  {
+    'codcontato': 5,
+    'descricao': 'FILIAL JATAI',
+    'logradouro': 'JOAO XXIII',
+    'numero': '55',
+    'bairro': 'VILA FATIMA',
+    'codcid': 161,
+    'cidade': 'Jatai',
+    'uf': 'GO',
+  },
+];
+
+const cidadesCliente = {
+  'uf': 'GO',
+  'cidades': [
+    {'codcid': 18, 'nome': 'Anapolis'},
+    {'codcid': 1, 'nome': 'Goiania'},
+    {'codcid': 161, 'nome': 'Jatai'},
+  ],
+};
+
+Future<void> abrirEndereco(WidgetTester tester) async {
+  await tester.scrollUntilVisible(
+    find.text('Endereço de entrega'),
+    200,
+    scrollable: find
+        .descendant(
+            of: find.byType(ListView), matching: find.byType(Scrollable))
+        .first,
+  );
+  // Encosta no topo (pelo campo de baixo): na borda o rodapé fixo o cobre.
+  await tester.ensureVisible(find.text('A do cadastro do cliente'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Endereço do cadastro'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> trocarCidade(WidgetTester tester, String cidade) async {
+  await tester.tap(find.byType(DropdownButtonFormField<int>));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(cidade).last);
+  await tester.pumpAndSettle();
+}
+
+void enderecoDeEntregaTests() {
+  testWidgets(
+      'endereco salvo em outra cidade: frete pela cidade e envio so com transportadora',
+      (tester) async {
+    telaDoDesign(tester);
+    final client = FakeRestClient(getResponses: {
+      '/customers/17865/enderecos': enderecosCliente,
+      '/customers/17865/cidades': cidadesCliente,
+      '/carriers/opcoes': opcoesEntrega,
+    });
+    final local = _RascunhosFake(rascunhoComCliente());
+    await tester.pumpWidget(tela(local.rascunho!, client: client, local: local));
+    await tester.pumpAndSettle();
+
+    await abrirEndereco(tester);
+    // Abre na cidade do cadastro, só com o endereço de lá.
+    expect(find.text('FILIAL JATAI'), findsNothing);
+
+    await trocarCidade(tester, 'Jatai');
+    await tester.tap(find.text('FILIAL JATAI'));
+    await tester.pumpAndSettle();
+
+    final r = local.rascunho!;
+    expect(r.codcontatoEntrega, 5);
+    expect(r.codcidEntrega, 161);
+    expect(r.cidadeEntrega, 'Jatai');
+    expect(r.codparctransp, isNull);
+    expect(r.podeEnviar, isFalse);
+    expect(find.textContaining('escolha a transportadora'), findsOneWidget);
+
+    await abrirEntrega(tester);
+    expect(client.calls.last, contains('codcid: 161'));
+    await tester.tap(find.text('USE TRANSPORTE'));
+    await tester.pumpAndSettle();
+
+    expect(local.rascunho!.podeEnviar, isTrue);
+    expect(find.textContaining('escolha a transportadora'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('cidade sem endereco do cliente obriga cadastrar', (tester) async {
+    telaDoDesign(tester);
+    final client = FakeRestClient(
+      getResponses: {
+        '/customers/17865/enderecos': enderecosCliente,
+        '/customers/17865/cidades': cidadesCliente,
+      },
+      postResponse: {
+        'codcontato': 6,
+        'descricao': 'ENTREGA ANAPOLIS',
+        'logradouro': 'SENADOR JOSE LOURENCO DIAS',
+        'numero': '300',
+        'bairro': 'CENTRO',
+        'codcid': 18,
+        'cidade': 'Anapolis',
+        'uf': 'GO',
+      },
+    );
+    final local = _RascunhosFake(rascunhoComCliente());
+    await tester.pumpWidget(tela(local.rascunho!, client: client, local: local));
+    await tester.pumpAndSettle();
+
+    await abrirEndereco(tester);
+    await trocarCidade(tester, 'Anapolis');
+
+    expect(find.textContaining('não tem endereço nesta cidade'), findsOneWidget);
+    expect(find.text('Salvar endereço'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextField, 'CEP'), '75020-010');
+    await tester.enterText(find.widgetWithText(TextField, 'Número'), '300');
+    await tester.tap(find.text('Salvar endereço'));
+    await tester.pumpAndSettle();
+
+    expect(
+      client.calls.last,
+      allOf(contains('POST /customers/17865/enderecos'), contains('cep: 75020010'),
+          contains('numero: 300'), contains('codcid: 18')),
+    );
+    expect(local.rascunho!.codcontatoEntrega, 6);
+    expect(local.rascunho!.cidadeEntrega, 'Anapolis');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('endereco salvo sem transportadora nao envia', (tester) async {
+    final r = rascunhoComCliente();
+    final comEndereco = DraftOrder(
+      uuid: r.uuid,
+      codparc: r.codparc,
+      nomeparc: r.nomeparc,
+      codtipvenda: r.codtipvenda,
+      pagamento: r.pagamento,
+      codemp: r.codemp,
+      codvend: r.codvend,
+      codcontatoEntrega: 5,
+      codcidEntrega: 161,
+      cidadeEntrega: 'Jatai',
+      atualizadoEm: r.atualizadoEm,
+      itens: r.itens,
+    );
+    expect(comEndereco.podeEnviar, isFalse,
+        reason: 'endereco salvo sem transportadora nao envia');
   });
 }

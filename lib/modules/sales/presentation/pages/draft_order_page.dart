@@ -162,7 +162,11 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
     int? codparctransp,
     String? nometransp,
     String? ciffob,
+    EnderecoEntrega? endereco,
     List<DraftItem>? itens,
+
+    /// Volta para o endereço do cadastro do cliente (troca de cliente).
+    bool enderecoDoCadastro = false,
 
     /// Volta para a transportadora do cadastro do cliente, sem frete
     /// estimado — nulo nos campos acima significa "manter", então limpar
@@ -185,6 +189,18 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
       nometransp:
           transportadoraDoCadastro ? null : (nometransp ?? r.nometransp),
       ciffob: transportadoraDoCadastro ? null : (ciffob ?? r.ciffob),
+      codcontatoEntrega: enderecoDoCadastro
+          ? null
+          : (endereco != null ? endereco.codcontato : r.codcontatoEntrega),
+      enderecoEntrega: enderecoDoCadastro
+          ? null
+          : (endereco != null ? _rotuloEndereco(endereco) : r.enderecoEntrega),
+      codcidEntrega: enderecoDoCadastro
+          ? null
+          : (endereco != null ? endereco.codcid : r.codcidEntrega),
+      cidadeEntrega: enderecoDoCadastro
+          ? null
+          : (endereco != null ? endereco.cidade : r.cidadeEntrega),
       // Toda edição sobe a revisão: é o que diz à API que o rascunho mudou.
       // Sem isso, um envio que gravou e falhou no confirmar deixava a troca
       // de pagamento/frete/transportadora presa no pedido antigo — a API via
@@ -217,6 +233,7 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
       nomeparc: escolhido.nome,
       itens: _rascunho!.itens.map((i) => i.comPercentual(percentual)).toList(),
       transportadoraDoCadastro: true,
+      enderecoDoCadastro: true,
     ));
     _carregarSituacao(escolhido.codparc);
   }
@@ -259,6 +276,7 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
           : _EntregaPicker(
               api: _api,
               codparc: r.codparc!,
+              codcid: r.codcidEntrega,
               total: r.totalItens,
               escolhida: r.codparctransp,
             ),
@@ -272,6 +290,34 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
       ciffob: escolhida.cifFob,
       frete: escolhida.vlrfrete,
     ));
+  }
+
+  /// Cidade e endereço de entrega, antes da transportadora: a cidade decide
+  /// quem entrega e o frete. Trocar volta a transportadora para a escolher de
+  /// novo — a anterior pode nem atender a cidade nova.
+  Future<void> _escolherEndereco() async {
+    final r = _rascunho!;
+    if (r.codparc == null) return;
+
+    final escolhido = await showSoDrawer<EnderecoEntrega>(
+      context: context,
+      title: 'Endereço de entrega',
+      subtitle: 'Só na UF do cliente',
+      builder: (_) => _EnderecoPicker(
+        api: _api,
+        codparc: r.codparc!,
+        codcid: r.codcidEntrega,
+        codcontato: r.codcontatoEntrega,
+      ),
+    );
+
+    if (escolhido == null || !mounted) return;
+
+    if (escolhido.codcontato == null) {
+      await _alterar(_com(enderecoDoCadastro: true, transportadoraDoCadastro: true));
+    } else {
+      await _alterar(_com(endereco: escolhido, transportadoraDoCadastro: true));
+    }
   }
 
   /// Negociação do rascunho é Pix? Olha a lista do aparelho, que é de onde a
@@ -392,6 +438,7 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
         codtipvenda: r.codtipvenda!,
         vlrfrete: r.frete,
         codparctransp: r.codparctransp,
+        codcontatoEntrega: r.codcontatoEntrega,
         uuid: r.uuid,
         revisao: r.revisao,
         itens: r.itens
@@ -657,6 +704,31 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
                       onTap: _escolherPagamento,
                     ),
             ),
+            _Campo(
+              rotulo: 'Endereço de entrega',
+              child: _CaixaEscolha(
+                valor: r.codparc == null
+                    ? null
+                    : (r.codcontatoEntrega == null
+                        ? 'Endereço do cadastro'
+                        : [r.enderecoEntrega, r.cidadeEntrega]
+                            .whereType<String>()
+                            .join('  ·  ')),
+                vazio: 'Depois do cliente',
+                fim: const Icon(Icons.expand_more_rounded,
+                    size: 20, color: SoColor.muted),
+                onTap: _escolherEndereco,
+              ),
+            ),
+            if (r.codcontatoEntrega != null && r.codparctransp == null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                child: Text(
+                  'Entrega em outro endereço: escolha a transportadora '
+                  'da cidade para poder enviar.',
+                  style: _estilo(12.5, cor: SoColor.warning),
+                ),
+              ),
             _Campo(
               rotulo: 'Entrega',
               child: _CaixaEscolha(
@@ -1401,12 +1473,16 @@ class _PagamentoPickerState extends State<_PagamentoPicker> {
 class _EntregaPicker extends StatefulWidget {
   final SalesDatasource api;
   final int codparc;
+
+  /// Cidade do endereço de entrega; nula = a do cadastro.
+  final int? codcid;
   final double total;
   final int? escolhida;
 
   const _EntregaPicker({
     required this.api,
     required this.codparc,
+    this.codcid,
     required this.total,
     this.escolhida,
   });
@@ -1417,7 +1493,7 @@ class _EntregaPicker extends StatefulWidget {
 
 class _EntregaPickerState extends State<_EntregaPicker> {
   late final Future<List<OpcaoEntrega>> _opcoes =
-      widget.api.opcoesEntrega(widget.codparc, widget.total);
+      widget.api.opcoesEntrega(widget.codparc, widget.total, codcid: widget.codcid);
 
   @override
   Widget build(BuildContext context) {
@@ -1565,6 +1641,244 @@ class _OpcaoEntregaTile extends StatelessWidget {
 }
 
 /// Mensagem da gaveta de entrega quando não há lista para mostrar.
+/// "Filial Setor Oeste — Rua 5, 2000 · Setor Oeste".
+String _rotuloEndereco(EnderecoEntrega e) =>
+    [e.descricao, e.linha].where((p) => p != null && p.isNotEmpty).join(' — ');
+
+/// Cidade da entrega (só da UF do cliente) e o endereço nela: um salvo, o do
+/// cadastro, ou um novo — que vai para o ERP e fica para os próximos pedidos.
+/// Cidade sem endereço do cliente obriga cadastrar antes de seguir.
+class _EnderecoPicker extends StatefulWidget {
+  final SalesDatasource api;
+  final int codparc;
+  final int? codcid;
+  final int? codcontato;
+
+  const _EnderecoPicker({
+    required this.api,
+    required this.codparc,
+    this.codcid,
+    this.codcontato,
+  });
+
+  @override
+  State<_EnderecoPicker> createState() => _EnderecoPickerState();
+}
+
+class _EnderecoPickerState extends State<_EnderecoPicker> {
+  late final Future<void> _carga = _carregar();
+  List<EnderecoEntrega> _enderecos = [];
+  List<CidadeEntrega> _cidades = [];
+  int? _cidade;
+  bool _cadastrando = false;
+  bool _salvando = false;
+  String? _erro;
+
+  final _cep = TextEditingController();
+  final _numero = TextEditingController();
+  final _complemento = TextEditingController();
+  final _descricao = TextEditingController();
+
+  Future<void> _carregar() async {
+    final enderecos = await widget.api.enderecosEntrega(widget.codparc);
+    final cidades = await widget.api.cidadesEntrega(widget.codparc);
+    _enderecos = enderecos;
+    _cidades = cidades.cidades;
+    // Começa na cidade atual da entrega; sem ela, na do cadastro.
+    _cidade = widget.codcid ?? enderecos.first.codcid;
+  }
+
+  @override
+  void dispose() {
+    _cep.dispose();
+    _numero.dispose();
+    _complemento.dispose();
+    _descricao.dispose();
+    super.dispose();
+  }
+
+  Future<void> _salvar() async {
+    setState(() {
+      _salvando = true;
+      _erro = null;
+    });
+    try {
+      final novo = await widget.api.criarEnderecoEntrega(
+        widget.codparc,
+        cep: _cep.text.replaceAll(RegExp(r'\D'), ''),
+        numero: _numero.text.trim(),
+        complemento: _complemento.text.trim(),
+        descricao: _descricao.text.trim(),
+        codcid: _cidade,
+      );
+      if (mounted) Navigator.of(context).pop(novo);
+    } on ServerException catch (e) {
+      setState(() => _erro = e.message);
+    } catch (_) {
+      setState(() => _erro = 'Cadastrar endereço precisa de internet.');
+    } finally {
+      if (mounted) setState(() => _salvando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<void>(
+      future: _carga,
+      builder: (context, snap) {
+        if (snap.connectionState != ConnectionState.done) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 40),
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (snap.hasError) {
+          return const _AvisoEntrega(
+            icon: Icons.cloud_off_outlined,
+            texto: 'Os endereços do cliente precisam de internet. Sem escolha, '
+                'a entrega é no endereço do cadastro.',
+          );
+        }
+
+        final daCidade =
+            _enderecos.where((e) => e.codcid == _cidade).toList();
+        final semEndereco = daCidade.isEmpty;
+
+        return SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DropdownButtonFormField<int>(
+                initialValue: _cidade,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Cidade de entrega'),
+                items: [
+                  for (final c in _cidades)
+                    DropdownMenuItem(value: c.codcid, child: Text(c.nome)),
+                ],
+                onChanged: (v) => setState(() {
+                  _cidade = v;
+                  _cadastrando = false;
+                  _erro = null;
+                }),
+              ),
+              const Gap(14),
+              for (final e in daCidade) ...[
+                _EnderecoTile(
+                  endereco: e,
+                  escolhido: e.codcontato == widget.codcontato,
+                  onTap: () => Navigator.of(context).pop(e),
+                ),
+                const Gap(10),
+              ],
+              if (semEndereco && !_cadastrando)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    'O cliente não tem endereço nesta cidade. Cadastre um '
+                    'para seguir.',
+                    style: _estilo(13, cor: SoColor.warning),
+                  ),
+                ),
+              if (_cadastrando || semEndereco)
+                ..._formulario()
+              else
+                SoButton(
+                  label: 'Cadastrar endereço nesta cidade',
+                  icon: Icons.add_location_alt_outlined,
+                  variant: SoButtonVariant.secondary,
+                  onPressed: () => setState(() => _cadastrando = true),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  List<Widget> _formulario() => [
+        TextField(
+          controller: _cep,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            labelText: 'CEP',
+            helperText: 'Rua, bairro e cidade vêm do CEP',
+          ),
+        ),
+        const Gap(10),
+        TextField(
+          controller: _numero,
+          maxLength: 6,
+          decoration: const InputDecoration(labelText: 'Número'),
+        ),
+        TextField(
+          controller: _complemento,
+          maxLength: 70,
+          decoration: const InputDecoration(labelText: 'Complemento (opcional)'),
+        ),
+        TextField(
+          controller: _descricao,
+          maxLength: 40,
+          decoration: const InputDecoration(
+            labelText: 'Nome do endereço (opcional)',
+            hintText: 'Ex.: Filial Centro',
+          ),
+        ),
+        if (_erro != null) ...[
+          Text(_erro!, style: _estilo(13, cor: SoColor.danger)),
+          const Gap(10),
+        ],
+        SoButton(
+          label: 'Salvar endereço',
+          loading: _salvando,
+          onPressed: _salvando ? null : _salvar,
+        ),
+      ];
+}
+
+class _EnderecoTile extends StatelessWidget {
+  final EnderecoEntrega endereco;
+  final bool escolhido;
+  final VoidCallback onTap;
+
+  const _EnderecoTile({
+    required this.endereco,
+    required this.escolhido,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final raio = BorderRadius.circular(SoRadius.sm);
+    return Material(
+      color: SoColor.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: raio,
+        side: BorderSide(
+          color: escolhido ? SoColor.primary : SoColor.border,
+          width: escolhido ? 1.5 : 1,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: raio,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(endereco.descricao ?? 'Endereço',
+                  style: _estilo(14, peso: FontWeight.w700)),
+              const Gap(2),
+              Text(endereco.linha, style: _estilo(12.5, cor: SoColor.inkSoft)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _AvisoEntrega extends StatelessWidget {
   final IconData icon;
   final String texto;

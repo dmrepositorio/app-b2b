@@ -28,6 +28,13 @@ class DraftOrder {
   /// quem paga o frete. Nulo = sem escolha.
   final String? ciffob;
 
+  /// Endereço de entrega salvo do cliente (contato no ERP). Nulo = o endereço
+  /// do cadastro. A cidade dele decide as transportadoras e o frete.
+  final int? codcontatoEntrega;
+  final String? enderecoEntrega;
+  final int? codcidEntrega;
+  final String? cidadeEntrega;
+
   /// Sobe a cada envio: é o que autoriza a API a refazer o pedido no ERP em
   /// vez de devolver o que já existe.
   final int revisao;
@@ -47,6 +54,10 @@ class DraftOrder {
     this.codparctransp,
     this.nometransp,
     this.ciffob,
+    this.codcontatoEntrega,
+    this.enderecoEntrega,
+    this.codcidEntrega,
+    this.cidadeEntrega,
     this.revisao = 0,
     required this.atualizadoEm,
     this.itens = const [],
@@ -55,8 +66,13 @@ class DraftOrder {
   double get totalItens =>
       itens.fold(0.0, (soma, i) => soma + i.quantidade * i.valorUnitario);
 
+  /// Entrega em endereço salvo exige a transportadora daquela cidade: a do
+  /// cadastro do cliente pode nem atender (a API recusa sem ela).
   bool get podeEnviar =>
-      codparc != null && codtipvenda != null && itens.isNotEmpty;
+      codparc != null &&
+      codtipvenda != null &&
+      itens.isNotEmpty &&
+      (codcontatoEntrega == null || codparctransp != null);
 }
 
 class DraftItem {
@@ -114,7 +130,7 @@ class DraftItem {
 /// Onde os rascunhos ficam. Toda edição escreve aqui na hora: é banco local,
 /// custa milissegundos, e é o que faz a tela responder sem rede.
 class DraftLocalDatasource {
-  static const _versao = 4;
+  static const _versao = 5;
   static const _arquivo = 'pedidos.db';
 
   Database? _db;
@@ -153,6 +169,10 @@ class DraftLocalDatasource {
             codparctransp INTEGER,
             nometransp    TEXT,
             ciffob        TEXT,
+            codcontato_entrega INTEGER,
+            endereco_entrega   TEXT,
+            codcid_entrega     INTEGER,
+            cidade_entrega     TEXT,
             revisao       INTEGER NOT NULL DEFAULT 0,
             atualizado_em TEXT NOT NULL
           )
@@ -192,6 +212,16 @@ class DraftLocalDatasource {
         }
         if (anterior < 4) {
           await db.execute('ALTER TABLE rascunhos ADD COLUMN ciffob TEXT');
+        }
+        if (anterior < 5) {
+          for (final coluna in [
+            'codcontato_entrega INTEGER',
+            'endereco_entrega TEXT',
+            'codcid_entrega INTEGER',
+            'cidade_entrega TEXT',
+          ]) {
+            await db.execute('ALTER TABLE rascunhos ADD COLUMN $coluna');
+          }
         }
       },
     );
@@ -297,6 +327,10 @@ class DraftLocalDatasource {
         'codparctransp': r.codparctransp,
         'nometransp': r.nometransp,
         'ciffob': r.ciffob,
+        'codcontato_entrega': r.codcontatoEntrega,
+        'endereco_entrega': r.enderecoEntrega,
+        'codcid_entrega': r.codcidEntrega,
+        'cidade_entrega': r.cidadeEntrega,
         'revisao': r.revisao,
         'atualizado_em': DateTime.now().toIso8601String(),
       };
@@ -325,6 +359,10 @@ class DraftLocalDatasource {
         codparctransp: l['codparctransp'] as int?,
         nometransp: l['nometransp'] as String?,
         ciffob: l['ciffob'] as String?,
+        codcontatoEntrega: l['codcontato_entrega'] as int?,
+        enderecoEntrega: l['endereco_entrega'] as String?,
+        codcidEntrega: l['codcid_entrega'] as int?,
+        cidadeEntrega: l['cidade_entrega'] as String?,
         revisao: (l['revisao'] as int?) ?? 0,
         atualizadoEm:
             DateTime.tryParse(l['atualizado_em'] as String? ?? '') ??
