@@ -35,6 +35,13 @@ class DraftOrder {
   final int? codcidEntrega;
   final String? cidadeEntrega;
 
+  /// Pedido principal: preenchido, este rascunho é complemento dele e herda
+  /// endereço e transportadora (travados na tela).
+  final int? nunotaPrincipal;
+
+  /// Marca no pedido que ainda vem complemento (para a logística).
+  final bool aguardaComplemento;
+
   /// Sobe a cada envio: é o que autoriza a API a refazer o pedido no ERP em
   /// vez de devolver o que já existe.
   final int revisao;
@@ -58,6 +65,8 @@ class DraftOrder {
     this.enderecoEntrega,
     this.codcidEntrega,
     this.cidadeEntrega,
+    this.nunotaPrincipal,
+    this.aguardaComplemento = false,
     this.revisao = 0,
     required this.atualizadoEm,
     this.itens = const [],
@@ -72,7 +81,10 @@ class DraftOrder {
       codparc != null &&
       codtipvenda != null &&
       itens.isNotEmpty &&
-      (codcontatoEntrega == null || codparctransp != null);
+      // Complemento herda a transportadora do principal na API.
+      (codcontatoEntrega == null ||
+          codparctransp != null ||
+          nunotaPrincipal != null);
 }
 
 class DraftItem {
@@ -130,7 +142,7 @@ class DraftItem {
 /// Onde os rascunhos ficam. Toda edição escreve aqui na hora: é banco local,
 /// custa milissegundos, e é o que faz a tela responder sem rede.
 class DraftLocalDatasource {
-  static const _versao = 5;
+  static const _versao = 6;
   static const _arquivo = 'pedidos.db';
 
   Database? _db;
@@ -173,6 +185,8 @@ class DraftLocalDatasource {
             endereco_entrega   TEXT,
             codcid_entrega     INTEGER,
             cidade_entrega     TEXT,
+            nunota_principal   INTEGER,
+            aguarda_complemento INTEGER NOT NULL DEFAULT 0,
             revisao       INTEGER NOT NULL DEFAULT 0,
             atualizado_em TEXT NOT NULL
           )
@@ -222,6 +236,12 @@ class DraftLocalDatasource {
           ]) {
             await db.execute('ALTER TABLE rascunhos ADD COLUMN $coluna');
           }
+        }
+        if (anterior < 6) {
+          await db.execute(
+              'ALTER TABLE rascunhos ADD COLUMN nunota_principal INTEGER');
+          await db.execute('ALTER TABLE rascunhos ADD COLUMN '
+              'aguarda_complemento INTEGER NOT NULL DEFAULT 0');
         }
       },
     );
@@ -331,6 +351,8 @@ class DraftLocalDatasource {
         'endereco_entrega': r.enderecoEntrega,
         'codcid_entrega': r.codcidEntrega,
         'cidade_entrega': r.cidadeEntrega,
+        'nunota_principal': r.nunotaPrincipal,
+        'aguarda_complemento': r.aguardaComplemento ? 1 : 0,
         'revisao': r.revisao,
         'atualizado_em': DateTime.now().toIso8601String(),
       };
@@ -363,6 +385,8 @@ class DraftLocalDatasource {
         enderecoEntrega: l['endereco_entrega'] as String?,
         codcidEntrega: l['codcid_entrega'] as int?,
         cidadeEntrega: l['cidade_entrega'] as String?,
+        nunotaPrincipal: l['nunota_principal'] as int?,
+        aguardaComplemento: l['aguarda_complemento'] == 1,
         revisao: (l['revisao'] as int?) ?? 0,
         atualizadoEm:
             DateTime.tryParse(l['atualizado_em'] as String? ?? '') ??

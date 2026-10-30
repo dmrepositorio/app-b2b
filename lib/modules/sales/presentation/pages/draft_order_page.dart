@@ -163,7 +163,12 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
     String? nometransp,
     String? ciffob,
     EnderecoEntrega? endereco,
+    PedidoPrincipal? principal,
+    bool? aguardaComplemento,
     List<DraftItem>? itens,
+
+    /// Deixa de ser complemento (troca de cliente, X no campo).
+    bool semPrincipal = false,
 
     /// Volta para o endereço do cadastro do cliente (troca de cliente).
     bool enderecoDoCadastro = false,
@@ -201,6 +206,12 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
       cidadeEntrega: enderecoDoCadastro
           ? null
           : (endereco != null ? endereco.cidade : r.cidadeEntrega),
+      nunotaPrincipal:
+          semPrincipal ? null : (principal?.nunota ?? r.nunotaPrincipal),
+      // "Aguarda complemento" é do principal: complemento não marca.
+      aguardaComplemento: principal != null
+          ? false
+          : (aguardaComplemento ?? r.aguardaComplemento),
       // Toda edição sobe a revisão: é o que diz à API que o rascunho mudou.
       // Sem isso, um envio que gravou e falhou no confirmar deixava a troca
       // de pagamento/frete/transportadora presa no pedido antigo — a API via
@@ -234,6 +245,7 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
       itens: _rascunho!.itens.map((i) => i.comPercentual(percentual)).toList(),
       transportadoraDoCadastro: true,
       enderecoDoCadastro: true,
+      semPrincipal: true,
     ));
     _carregarSituacao(escolhido.codparc);
   }
@@ -261,6 +273,8 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
   /// novo recalcula — o total muda o valor e pode virar FOB em CIF.
   Future<void> _escolherEntrega() async {
     final r = _rascunho!;
+    // Complemento usa a transportadora do principal, quando ele tem uma.
+    if (r.nunotaPrincipal != null && r.codparctransp != null) return;
     final escolhida = await showSoDrawer<OpcaoEntrega>(
       context: context,
       title: 'Entrega',
@@ -297,7 +311,8 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
   /// novo — a anterior pode nem atender a cidade nova.
   Future<void> _escolherEndereco() async {
     final r = _rascunho!;
-    if (r.codparc == null) return;
+    // Complemento entrega onde o principal entrega: o campo fica travado.
+    if (r.codparc == null || r.nunotaPrincipal != null) return;
 
     final escolhido = await showSoDrawer<EnderecoEntrega>(
       context: context,
@@ -318,6 +333,38 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
     } else {
       await _alterar(_com(endereco: escolhido, transportadoraDoCadastro: true));
     }
+  }
+
+  /// Nº do pedido principal: validado na API (existe, é deste cliente,
+  /// aguarda complemento, não faturado). Válido, o rascunho vira complemento
+  /// e herda endereço e transportadora do principal.
+  Future<void> _escolherPrincipal() async {
+    final r = _rascunho!;
+    if (r.codparc == null) return;
+
+    final principal = await showSoDrawer<PedidoPrincipal>(
+      context: context,
+      title: 'Pedido principal',
+      subtitle: 'Este pedido vira complemento dele',
+      builder: (_) => _PrincipalPicker(api: _api, codparc: r.codparc!),
+    );
+    if (principal == null || !mounted) return;
+
+    final herdado = principal.codcontatoEntrega;
+    await _alterar(_com(
+      principal: principal,
+      enderecoDoCadastro: herdado == null,
+      endereco: herdado == null
+          ? null
+          : EnderecoEntrega(
+              codcontato: herdado,
+              descricao: principal.enderecoEntrega,
+              cidade: principal.cidadeEntrega,
+            ),
+      transportadoraDoCadastro: principal.codparctransp == null,
+      codparctransp: principal.codparctransp,
+      nometransp: principal.nometransp,
+    ));
   }
 
   /// Negociação do rascunho é Pix? Olha a lista do aparelho, que é de onde a
@@ -439,6 +486,8 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
         vlrfrete: r.frete,
         codparctransp: r.codparctransp,
         codcontatoEntrega: r.codcontatoEntrega,
+        nunotaPrincipal: r.nunotaPrincipal,
+        aguardaComplemento: r.aguardaComplemento,
         uuid: r.uuid,
         revisao: r.revisao,
         itens: r.itens
@@ -705,6 +754,46 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
                     ),
             ),
             _Campo(
+              rotulo: 'Pedido principal',
+              child: _CaixaEscolha(
+                valor: r.nunotaPrincipal == null
+                    ? null
+                    : 'Complemento do pedido ${r.nunotaPrincipal}',
+                vazio: 'Opcional: informe para lançar complemento',
+                onTap: _escolherPrincipal,
+                fim: r.nunotaPrincipal == null
+                    ? const Icon(Icons.expand_more_rounded,
+                        size: 20, color: SoColor.muted)
+                    : _IconeTopo(
+                        icon: Icons.close_rounded,
+                        tooltip: 'Não é complemento',
+                        onPressed: () => _alterar(_com(
+                          semPrincipal: true,
+                          enderecoDoCadastro: true,
+                          transportadoraDoCadastro: true,
+                        )),
+                      ),
+              ),
+            ),
+            if (r.nunotaPrincipal == null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 0, 8, 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Aguarda complemento (avisa a logística)',
+                        style: _estilo(13.5),
+                      ),
+                    ),
+                    Switch.adaptive(
+                      value: r.aguardaComplemento,
+                      onChanged: (v) => _alterar(_com(aguardaComplemento: v)),
+                    ),
+                  ],
+                ),
+              ),
+            _Campo(
               rotulo: 'Endereço de entrega',
               child: _CaixaEscolha(
                 valor: r.codparc == null
@@ -715,12 +804,18 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
                             .whereType<String>()
                             .join('  ·  ')),
                 vazio: 'Depois do cliente',
-                fim: const Icon(Icons.expand_more_rounded,
-                    size: 20, color: SoColor.muted),
+                fim: Icon(
+                    r.nunotaPrincipal != null
+                        ? Icons.lock_outline_rounded
+                        : Icons.expand_more_rounded,
+                    size: 20,
+                    color: SoColor.muted),
                 onTap: _escolherEndereco,
               ),
             ),
-            if (r.codcontatoEntrega != null && r.codparctransp == null)
+            if (r.codcontatoEntrega != null &&
+                r.codparctransp == null &&
+                r.nunotaPrincipal == null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
                 child: Text(
@@ -1641,6 +1736,80 @@ class _OpcaoEntregaTile extends StatelessWidget {
 }
 
 /// Mensagem da gaveta de entrega quando não há lista para mostrar.
+/// Digita o Nº do pedido principal e valida na API antes de aceitar: a
+/// recusa (inexistente, de outro cliente, sem "aguarda", faturado) aparece
+/// aqui, com a mensagem da API.
+class _PrincipalPicker extends StatefulWidget {
+  final SalesDatasource api;
+  final int codparc;
+
+  const _PrincipalPicker({required this.api, required this.codparc});
+
+  @override
+  State<_PrincipalPicker> createState() => _PrincipalPickerState();
+}
+
+class _PrincipalPickerState extends State<_PrincipalPicker> {
+  final _numero = TextEditingController();
+  bool _validando = false;
+  String? _erro;
+
+  @override
+  void dispose() {
+    _numero.dispose();
+    super.dispose();
+  }
+
+  Future<void> _validar() async {
+    final nunota = int.tryParse(_numero.text.trim());
+    if (nunota == null) {
+      setState(() => _erro = 'Informe o número do pedido principal.');
+      return;
+    }
+    setState(() {
+      _validando = true;
+      _erro = null;
+    });
+    try {
+      final principal = await widget.api.pedidoPrincipal(nunota, widget.codparc);
+      if (mounted) Navigator.of(context).pop(principal);
+    } on ServerException catch (e) {
+      setState(() => _erro = e.message);
+    } catch (_) {
+      setState(() => _erro = 'Validar o pedido principal precisa de internet.');
+    } finally {
+      if (mounted) setState(() => _validando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _numero,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          decoration: const InputDecoration(labelText: 'Nº do pedido principal'),
+          onSubmitted: (_) => _validar(),
+        ),
+        const Gap(10),
+        if (_erro != null) ...[
+          Text(_erro!, style: _estilo(13, cor: SoColor.danger)),
+          const Gap(10),
+        ],
+        SoButton(
+          label: 'Validar',
+          loading: _validando,
+          onPressed: _validando ? null : _validar,
+        ),
+      ],
+    );
+  }
+}
+
 /// "Filial Setor Oeste — Rua 5, 2000 · Setor Oeste".
 String _rotuloEndereco(EnderecoEntrega e) =>
     [e.descricao, e.linha].where((p) => p != null && p.isNotEmpty).join(' — ');

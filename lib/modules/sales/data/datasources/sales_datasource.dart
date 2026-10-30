@@ -132,6 +132,38 @@ class Negotiation {
 
 /// Uma forma de entrega para o cliente: retirar na Social, Social-Redespacho
 /// ou transportadora com rota até a cidade dele — a mesma lista do ERP.
+/// Pedido principal validado: a entrega que o complemento herda.
+class PedidoPrincipal {
+  final int nunota;
+  final int? codcontatoEntrega;
+  final String? enderecoEntrega;
+  final String? cidadeEntrega;
+  final int? codparctransp;
+  final String? nometransp;
+
+  const PedidoPrincipal({
+    required this.nunota,
+    this.codcontatoEntrega,
+    this.enderecoEntrega,
+    this.cidadeEntrega,
+    this.codparctransp,
+    this.nometransp,
+  });
+
+  factory PedidoPrincipal.fromJson(Map<String, dynamic> j) => PedidoPrincipal(
+        nunota: int.parse('${j['nunota']}'),
+        codcontatoEntrega: j['codcontato_entrega'] == null
+            ? null
+            : int.tryParse('${j['codcontato_entrega']}'),
+        enderecoEntrega: j['endereco_entrega'] as String?,
+        cidadeEntrega: j['cidade_entrega'] as String?,
+        codparctransp: j['codparctransp'] == null
+            ? null
+            : int.tryParse('${j['codparctransp']}'),
+        nometransp: j['nometransp'] as String?,
+      );
+}
+
 /// Endereço onde o pedido é entregue. `codcontato` nulo = o do cadastro.
 class EnderecoEntrega {
   final int? codcontato;
@@ -469,6 +501,8 @@ class SalesDatasource {
     double? vlrfrete,
     int? codparctransp,
     int? codcontatoEntrega,
+    int? nunotaPrincipal,
+    bool aguardaComplemento = false,
     required List<SaleItem> itens,
     String? uuid,
     int? revisao,
@@ -487,6 +521,9 @@ class SalesDatasource {
         if (codparctransp != null) 'codparctransp': codparctransp,
         // Endereço salvo do cliente; sem ele, entrega no do cadastro.
         if (codcontatoEntrega != null) 'codcontato_entrega': codcontatoEntrega,
+        // Complemento: a API herda do principal a entrega e usa a TOP dele.
+        if (nunotaPrincipal != null) 'nunota_principal': nunotaPrincipal,
+        if (aguardaComplemento) 'aguarda_complemento': true,
         'itens': itens
             .map((i) => {
                   'codprod': i.codprod,
@@ -521,6 +558,17 @@ class SalesDatasource {
     return (response as List)
         .map((e) => OpcaoEntrega.fromJson(e as Map<String, dynamic>))
         .toList();
+  }
+
+  /// Confere o pedido principal de um complemento: existe, é deste cliente,
+  /// aguarda complemento e não foi faturado. Recusa vem como ServerException
+  /// com a mensagem para a tela.
+  Future<PedidoPrincipal> pedidoPrincipal(int nunota, int codparc) async {
+    final response = await restClient.get(
+      '/orders/$nunota/principal',
+      queryParameters: {'codparc': codparc},
+    );
+    return PedidoPrincipal.fromJson(response as Map<String, dynamic>);
   }
 
   /// Endereços de entrega do cliente: o do cadastro (primeiro, sem

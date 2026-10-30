@@ -158,6 +158,7 @@ Future<void> abrirEntrega(WidgetTester tester) async {
 void main() {
   situacaoDoClienteTests();
   enderecoDeEntregaTests();
+  complementoTests();
 
   testWidgets('rascunho vazio segue o design e nao deixa enviar',
       (tester) async {
@@ -592,5 +593,136 @@ void enderecoDeEntregaTests() {
     );
     expect(comEndereco.podeEnviar, isFalse,
         reason: 'endereco salvo sem transportadora nao envia');
+  });
+}
+
+Future<void> abrirPrincipal(WidgetTester tester) async {
+  await tester.scrollUntilVisible(
+    find.text('Pedido principal'),
+    200,
+    scrollable: find
+        .descendant(
+            of: find.byType(ListView), matching: find.byType(Scrollable))
+        .first,
+  );
+  await tester.ensureVisible(find.text('A do cadastro do cliente'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Opcional: informe para lançar complemento'));
+  await tester.pumpAndSettle();
+}
+
+void complementoTests() {
+  testWidgets('pedido principal valido vira complemento e trava a entrega',
+      (tester) async {
+    telaDoDesign(tester);
+    final client = FakeRestClient(getResponses: {
+      '/orders/3369068/principal': {
+        'nunota': 3369068,
+        'codcontato_entrega': 4,
+        'endereco_entrega': 'FILIAL SETOR OESTE',
+        'cidade_entrega': 'Goiania',
+        'codparctransp': 21123,
+        'nometransp': 'ACCERT TRANSPORTES E LOGISTICA',
+      },
+    });
+    final local = _RascunhosFake(rascunhoComCliente());
+    await tester.pumpWidget(tela(local.rascunho!, client: client, local: local));
+    await tester.pumpAndSettle();
+
+    await abrirPrincipal(tester);
+    await tester.enterText(find.byType(TextField).last, '3369068');
+    await tester.tap(find.text('Validar'));
+    await tester.pumpAndSettle();
+
+    expect(client.calls.last, contains('/orders/3369068/principal'));
+    expect(client.calls.last, contains('codparc: 17865'));
+
+    final r = local.rascunho!;
+    expect(r.nunotaPrincipal, 3369068);
+    expect(r.codcontatoEntrega, 4);
+    expect(r.codparctransp, 21123);
+    expect(r.aguardaComplemento, isFalse);
+    expect(r.podeEnviar, isTrue);
+    expect(find.text('Complemento do pedido 3369068'), findsOneWidget);
+    expect(find.textContaining('FILIAL SETOR OESTE'), findsOneWidget);
+    // O "aguarda complemento" é do principal: some no complemento.
+    expect(find.textContaining('Aguarda complemento'), findsNothing);
+    expect(find.byIcon(Icons.lock_outline_rounded), findsOneWidget);
+
+    // Endereço travado: tocar não abre a escolha.
+    await tester.tap(find.textContaining('FILIAL SETOR OESTE'));
+    await tester.pumpAndSettle();
+    expect(find.text('Só na UF do cliente'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('pedido principal recusado mostra a mensagem da API',
+      (tester) async {
+    telaDoDesign(tester);
+    final local = _RascunhosFake(rascunhoComCliente());
+    await tester.pumpWidget(tela(local.rascunho!, local: local));
+    await tester.pumpAndSettle();
+
+    await abrirPrincipal(tester);
+    await tester.enterText(find.byType(TextField).last, '999');
+    await tester.tap(find.text('Validar'));
+    await tester.pumpAndSettle();
+
+    // O FakeRestClient responde 404 com esta mensagem para rota desconhecida.
+    expect(find.text('Cliente não encontrado'), findsOneWidget);
+    expect(local.rascunho!.nunotaPrincipal, isNull);
+  });
+
+  testWidgets('aguarda complemento marca o rascunho', (tester) async {
+    telaDoDesign(tester);
+    final local = _RascunhosFake(rascunhoComCliente());
+    await tester.pumpWidget(tela(local.rascunho!, local: local));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.textContaining('Aguarda complemento'),
+      200,
+      scrollable: find
+          .descendant(
+              of: find.byType(ListView), matching: find.byType(Scrollable))
+          .first,
+    );
+    await tester.ensureVisible(find.text('A do cadastro do cliente'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+
+    expect(local.rascunho!.aguardaComplemento, isTrue);
+  });
+
+  test('envio leva nunota_principal e aguarda_complemento para a API', () async {
+    final client = FakeRestClient(postResponse: {'nunota': 1, 'itens': []});
+    final api = SalesDatasource(restClient: client);
+    try {
+      await api.create(
+        codparc: 17865,
+        codvend: 49,
+        codemp: 1,
+        codtipvenda: 2,
+        nunotaPrincipal: 3369068,
+        itens: const [],
+      );
+    } catch (_) {
+      // A resposta fake não precisa virar SalesOrder: o que importa é o corpo.
+    }
+    expect(client.calls.last, contains('nunota_principal: 3369068'));
+    expect(client.calls.last, isNot(contains('aguarda_complemento')));
+
+    try {
+      await api.create(
+        codparc: 17865,
+        codvend: 49,
+        codemp: 1,
+        codtipvenda: 2,
+        aguardaComplemento: true,
+        itens: const [],
+      );
+    } catch (_) {}
+    expect(client.calls.last, contains('aguarda_complemento: true'));
   });
 }
