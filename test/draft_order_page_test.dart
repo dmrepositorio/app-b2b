@@ -156,6 +156,8 @@ Future<void> abrirEntrega(WidgetTester tester) async {
 }
 
 void main() {
+  situacaoDoClienteTests();
+
   testWidgets('rascunho vazio segue o design e nao deixa enviar',
       (tester) async {
     telaDoDesign(tester);
@@ -375,5 +377,58 @@ void main() {
 
     expect(find.textContaining('Escolha o cliente primeiro'), findsOneWidget);
     expect(client.calls.where((c) => c.contains('/carriers')), isEmpty);
+  });
+}
+
+void situacaoDoClienteTests() {
+  testWidgets('cliente bloqueado mostra alerta, credito e cidade, e o envio segue',
+      (tester) async {
+    telaDoDesign(tester);
+    final client = FakeRestClient(getResponses: {
+      '/customers/17865/situacao': {
+        'codparc': 17865,
+        'situacao': 'PROTESTADO',
+        'bloqueado': true,
+        'credito': 675.17,
+        'cidade_uf': 'Goiania – GO',
+      },
+    });
+
+    await tester.pumpWidget(tela(rascunhoComCliente(), client: client));
+    await tester.pumpAndSettle();
+
+    expect(find.text('PROTESTADO · cliente bloqueado'), findsOneWidget);
+    expect(find.textContaining('675,17'), findsOneWidget);
+    expect(find.text('Goiania – GO'), findsOneWidget);
+    // Aviso não trava: o botão de enviar continua na tela.
+    expect(find.textContaining('Enviar'), findsWidgets);
+  });
+
+  testWidgets('cliente NORMAL mostra a situacao sem alerta', (tester) async {
+    telaDoDesign(tester);
+    final client = FakeRestClient(getResponses: {
+      '/customers/17865/situacao': {
+        'situacao': 'NORMAL',
+        'bloqueado': false,
+        'credito': 0,
+        'cidade_uf': 'POA – SP',
+      },
+    });
+
+    await tester.pumpWidget(tela(rascunhoComCliente(), client: client));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Situação: NORMAL'), findsOneWidget);
+    expect(find.textContaining('cliente bloqueado'), findsNothing);
+    expect(find.text('POA – SP'), findsOneWidget);
+  });
+
+  testWidgets('sem rede o rascunho abre sem o bloco de situacao', (tester) async {
+    telaDoDesign(tester);
+    await tester.pumpWidget(tela(rascunhoComCliente()));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Crédito:'), findsNothing);
+    expect(find.text('AUTO PECAS EXEMPLO'), findsOneWidget);
   });
 }

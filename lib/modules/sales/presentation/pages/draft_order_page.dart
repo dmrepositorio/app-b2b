@@ -55,6 +55,10 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
   String? _erro;
   String _buscaItem = '';
 
+  /// Situação, crédito e cidade do cliente escolhido. Nula sem rede: o
+  /// rascunho é offline, e o aviso só aparece quando a API responde.
+  SituacaoCliente? _situacao;
+
   /// Percentual da tabela de preço do cliente. Nulo = tabela base. É o que
   /// transforma o preço do catálogo no preço deste cliente, offline.
   double? _percentual;
@@ -80,6 +84,22 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
       _percentual = percentual;
     });
     if (rascunho != null) CartSession.instance.anexar(rascunho);
+    _carregarSituacao(rascunho?.codparc);
+  }
+
+  Future<void> _carregarSituacao(int? codparc) async {
+    if (mounted) setState(() => _situacao = null);
+    if (codparc == null) return;
+
+    SituacaoCliente? situacao;
+    try {
+      situacao = await _api.situacaoCliente(codparc);
+    } catch (_) {
+      // Sem rede ou sem acesso: o rascunho segue sem o aviso.
+      return;
+    }
+    if (!mounted || _rascunho?.codparc != codparc) return;
+    setState(() => _situacao = situacao);
   }
 
   /// Percentual da tabela do cliente, do aparelho. Nulo quando não há cliente,
@@ -198,6 +218,7 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
       itens: _rascunho!.itens.map((i) => i.comPercentual(percentual)).toList(),
       transportadoraDoCadastro: true,
     ));
+    _carregarSituacao(escolhido.codparc);
   }
 
   /// Lista longa demais para rolar: são centenas de negociações com nomes
@@ -599,6 +620,8 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
                     acao: 'Trocar',
                     onTap: _escolherCliente,
                   ),
+            if (r.codparc != null && _situacao != null)
+              _SituacaoDoCliente(situacao: _situacao!),
           ],
         ),
         const Gap(16),
@@ -950,6 +973,56 @@ class _CaixaEscolha extends StatelessWidget {
 
 /// Linha "Escolher cliente": bolha, título, subtítulo e seta. Tracejada
 /// enquanto está vazia; com cliente vira borda cheia e oferece "Trocar".
+/// Situação, crédito e cidade do cliente. Bloqueado (situação diferente de
+/// NORMAL) ganha o alerta, mas o pedido continua podendo ser enviado.
+class _SituacaoDoCliente extends StatelessWidget {
+  final SituacaoCliente situacao;
+
+  const _SituacaoDoCliente({required this.situacao});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = situacao;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (s.bloqueado)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: SoColor.danger.withValues(alpha: .08),
+                borderRadius: BorderRadius.circular(SoRadius.sm),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.error_outline, size: 16, color: SoColor.danger),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      '${s.situacao ?? 'Sem situação'} · cliente bloqueado',
+                      style: _estilo(12.5, peso: FontWeight.w700, cor: SoColor.danger),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            Text('Situação: ${s.situacao}', style: _estilo(12.5, cor: SoColor.inkSoft)),
+          const Gap(6),
+          Text('Crédito: ${_moeda(s.credito)}', style: _estilo(12.5, cor: SoColor.inkSoft)),
+          if (s.cidadeUf != null) ...[
+            const Gap(2),
+            Text(s.cidadeUf!, style: _estilo(12.5, cor: SoColor.inkSoft)),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _LinhaEscolha extends StatelessWidget {
   final IconData icon;
   final String titulo;

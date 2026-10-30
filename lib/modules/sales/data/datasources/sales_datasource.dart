@@ -132,6 +132,29 @@ class Negotiation {
 
 /// Uma forma de entrega para o cliente: retirar na Social, Social-Redespacho
 /// ou transportadora com rota até a cidade dele — a mesma lista do ERP.
+/// O que o vendedor vê ao escolher o cliente: situação na Social, crédito de
+/// devolução e cidade–UF. `bloqueado` é só aviso — o pedido segue para o ERP.
+class SituacaoCliente {
+  final String? situacao;
+  final bool bloqueado;
+  final double credito;
+  final String? cidadeUf;
+
+  const SituacaoCliente({
+    this.situacao,
+    required this.bloqueado,
+    required this.credito,
+    this.cidadeUf,
+  });
+
+  factory SituacaoCliente.fromJson(Map<String, dynamic> json) => SituacaoCliente(
+        situacao: json['situacao'] as String?,
+        bloqueado: json['bloqueado'] == true,
+        credito: double.tryParse('${json['credito'] ?? 0}') ?? 0,
+        cidadeUf: json['cidade_uf'] as String?,
+      );
+}
+
 class OpcaoEntrega {
   final int codparc;
   final String nome;
@@ -432,6 +455,12 @@ class SalesDatasource {
     return (response as List)
         .map((e) => OpcaoEntrega.fromJson(e as Map<String, dynamic>))
         .toList();
+  }
+
+  /// Situação, crédito e cidade do cliente. Online: vem do ERP.
+  Future<SituacaoCliente> situacaoCliente(int codparc) async {
+    final response = await restClient.get('/customers/$codparc/situacao');
+    return SituacaoCliente.fromJson(response as Map<String, dynamic>);
   }
 
   /// Gera a cobrança (ou devolve a vigente). Tem que vir antes do
