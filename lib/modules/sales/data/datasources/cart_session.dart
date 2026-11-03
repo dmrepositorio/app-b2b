@@ -23,6 +23,54 @@ class CartSession {
     return 0;
   }
 
+  /// Unidade escolhida antes de o produto entrar no carrinho; depois quem
+  /// manda é a do item. Só em memória.
+  final Map<int, String> _unidadeEscolhida = {};
+
+  /// Unidade do produto no carrinho, ou a escolhida na tela; nula = padrão.
+  String? codvolOf(int codprod) {
+    for (final item in _atual?.itens ?? const <DraftItem>[]) {
+      if (item.codprod == codprod && item.codvol != null) return item.codvol;
+    }
+    return _unidadeEscolhida[codprod];
+  }
+
+  /// O produto (na padrão) visto na unidade em uso para ele.
+  StockProduct naUnidade(StockProduct produto) =>
+      produto.naUnidade(codvolOf(produto.codprod));
+
+  /// Troca a unidade do produto. No carrinho, a quantidade é convertida pela
+  /// unidade padrão e arredondada para cima no passo da nova (3 CX de 10 →
+  /// 30 PC; 25 PC → 3 CX).
+  Future<void> trocarUnidade({
+    required StockProduct produto,
+    required String codvol,
+    required int codemp,
+    required int codvend,
+  }) async {
+    final antes = naUnidade(produto);
+    final qtd = qtyOf(produto.codprod);
+    _unidadeEscolhida[produto.codprod] = codvol;
+    final depois = produto.naUnidade(codvol);
+
+    if (qtd == 0) {
+      tick.value++;
+      return;
+    }
+
+    final fatorAntes = antes.unidadeAtual?.fator ?? 1;
+    final fatorDepois = depois.unidadeAtual?.fator ?? 1;
+    final passo = depois.agrupamentoMinimo ?? 1;
+    final nova = ((qtd * fatorAntes / fatorDepois) / passo).ceil() * passo;
+
+    await setQty(
+      produto: depois,
+      quantidade: nova,
+      codemp: codemp,
+      codvend: codvend,
+    );
+  }
+
   int get pecas =>
       _atual?.itens.fold<int>(0, (s, i) => s + i.quantidade) ?? 0;
 
@@ -75,7 +123,10 @@ class CartSession {
     final atuais = [...r.itens];
     for (final (produto, quantidade) in itens) {
       final ix = atuais.indexWhere((i) => i.codprod == produto.codprod);
-      final ja = ix >= 0 ? atuais[ix].quantidade : 0;
+      // Em outra unidade não dá para somar: a linha passa para a nova.
+      final ja = ix >= 0 && (atuais[ix].codvol ?? produto.unidade) == produto.unidade
+          ? atuais[ix].quantidade
+          : 0;
       _aplicar(atuais, produto, ja + quantidade);
     }
     await _gravar(r, atuais);
@@ -102,6 +153,7 @@ class CartSession {
         valorUnitario: produto.preco ?? 0,
         precoBase: produto.precoBase ?? produto.preco ?? 0,
         agrupamentoMinimo: passo,
+        codvol: produto.unidade,
       );
       if (ix >= 0) {
         itens[ix] = item;

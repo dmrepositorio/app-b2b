@@ -144,11 +144,24 @@ class _StockDetailsPageState extends State<StockDetailsPage> {
       return;
     }
     await _carrinho.setQty(
-      produto: produto,
+      produto: _carrinho.naUnidade(produto),
       quantidade: quantidade,
       codemp: _codemp,
       codvend: vend,
     );
+  }
+
+  /// Troca a unidade de venda; no carrinho, converte a quantidade.
+  Future<void> _trocarUnidade(StockProduct produto, String codvol) async {
+    final vend = _codvend;
+    if (vend == null) return;
+    await _carrinho.trocarUnidade(
+      produto: produto,
+      codvol: codvol,
+      codemp: _codemp,
+      codvend: vend,
+    );
+    if (mounted) setState(() {});
   }
 
   Future<void> _abrirCarrinho() async {
@@ -249,18 +262,25 @@ class _StockDetailsPageState extends State<StockDetailsPage> {
             clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
-                _cartaoPreco(p),
+                _cartaoPreco(_carrinho.naUnidade(p)),
                 const Divider(height: 1),
                 ValueListenableBuilder<int>(
                   valueListenable: _carrinho.tick,
                   builder: (_, __, ___) {
                     final qtd = _carrinho.qtyOf(p.codprod);
-                    final passo = p.agrupamentoMinimo ?? 1;
+                    // Na unidade em uso (PC, CX...): passo e preço dela.
+                    final pu = _carrinho.naUnidade(p);
+                    final passo = pu.agrupamentoMinimo ?? 1;
                     return Padding(
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                       child: Row(
                         children: [
                           const Text('Quantidade'),
+                          const Gap(8),
+                          SeletorUnidade(
+                            produto: pu,
+                            onUnidade: (u) => _trocarUnidade(p, u),
+                          ),
                           const Spacer(),
                           IconButton(
                             onPressed: () => _setQty(p, qtd <= passo ? 0 : qtd - passo),
@@ -321,7 +341,7 @@ class _StockDetailsPageState extends State<StockDetailsPage> {
           valueListenable: _carrinho.tick,
           builder: (_, __, ___) => SimilarProductsStrip(
             carregando: _carregandoSimilares,
-            produtos: _similares,
+            produtos: _similares.map(_carrinho.naUnidade).toList(),
             quantidades: {
               for (final s in _similares) s.codprod: _carrinho.qtyOf(s.codprod),
             },
@@ -342,7 +362,7 @@ class _StockDetailsPageState extends State<StockDetailsPage> {
     );
   }
 
-  Widget _cartaoPreco(StockProductDetail p) {
+  Widget _cartaoPreco(StockProduct p) {
     final theme = Theme.of(context);
 
     return Padding(

@@ -5,6 +5,61 @@ import 'package:app_jspecas/core/data/datasources/rest_client.dart';
 String stockProductImageUrl(int codprod, {int indice = 1}) =>
     'https://storage-s3.socialdistribuidora.com.br/social-distribuidora/Img_Produtos/${codprod}_$indice.png';
 
+/// Unidade em que o produto pode ser vendido: a padrão (fator 1) ou uma
+/// alternativa da TGFVOA (CX de 10, PT de 50...).
+///
+/// O ERP grava tudo na padrão e confere o agrupamento mínimo nela; `passo` já
+/// vem convertido para esta unidade (AGRUPMIN ÷ fator).
+class UnidadeVenda {
+  final String codvol;
+  final String? descricao;
+
+  /// Unidades padrão em 1 desta.
+  final int fator;
+
+  /// Ajuste do preço da embalagem: preço = padrão × fator × multiplicador.
+  final double multiplicador;
+  final int passo;
+  final bool padrao;
+
+  const UnidadeVenda({
+    required this.codvol,
+    this.descricao,
+    this.fator = 1,
+    this.multiplicador = 1,
+    this.passo = 1,
+    this.padrao = false,
+  });
+
+  factory UnidadeVenda.fromJson(Map<String, dynamic> json) => UnidadeVenda(
+        codvol: json['codvol'].toString(),
+        descricao: json['descricao']?.toString(),
+        fator: num.tryParse(json['fator'].toString())?.toInt() ?? 1,
+        multiplicador:
+            double.tryParse(json['multiplicador'].toString()) ?? 1,
+        passo: num.tryParse(json['passo'].toString())?.toInt() ?? 1,
+        padrao: json['padrao'] == true,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'codvol': codvol,
+        'descricao': descricao,
+        'fator': fator,
+        'multiplicador': multiplicador,
+        'passo': passo,
+        'padrao': padrao,
+      };
+
+  /// "CX c/ 10" na alternativa; só a sigla na padrão.
+  String get rotulo => padrao ? codvol : '$codvol c/ $fator';
+}
+
+List<UnidadeVenda> unidadesDoJson(Object? lista) => lista is List
+    ? lista
+        .map((e) => UnidadeVenda.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList()
+    : const [];
+
 /// Produto na busca da aba de estoque.
 ///
 /// Contrato bem menor que o do módulo `product` antigo: imagens, part number,
@@ -39,6 +94,10 @@ class StockProduct {
   /// múltipla — a tela precisa travar antes de o vendedor errar.
   final int? agrupamentoMinimo;
 
+  /// Unidades de venda (padrão + alternativas). Vazia em catálogo baixado
+  /// antes delas existirem: aí só vale `unidade`.
+  final List<UnidadeVenda> unidades;
+
   const StockProduct({
     required this.codprod,
     this.descrprod,
@@ -50,7 +109,48 @@ class StockProduct {
     this.precoOriginal,
     this.precoBase,
     this.agrupamentoMinimo,
+    this.unidades = const [],
   });
+
+  /// O produto visto em outra unidade: preço, saldo e passo convertidos.
+  /// `unidade` passa a ser a escolhida. Sem essa unidade, devolve o mesmo.
+  ///
+  /// Espera o produto na padrão — é assim que ele vem da API e do catálogo.
+  StockProduct naUnidade(String? codvol) {
+    // Já está nela: converter de novo multiplicaria duas vezes.
+    if (codvol == null || codvol == unidade) return this;
+    UnidadeVenda? u;
+    for (final x in unidades) {
+      if (x.codvol == codvol) u = x;
+    }
+    if (u == null || u.padrao) return this;
+
+    final f = u.fator * u.multiplicador;
+    double? conv(double? v) =>
+        v == null ? null : (v * f * 100).roundToDouble() / 100;
+
+    return StockProduct(
+      codprod: codprod,
+      descrprod: descrprod,
+      referencia: referencia,
+      marca: marca,
+      unidade: u.codvol,
+      disponivel: (disponivel / u.fator).floorToDouble(),
+      preco: conv(preco),
+      precoOriginal: conv(precoOriginal),
+      precoBase: precoBase == null ? null : precoBase! * f,
+      agrupamentoMinimo: u.passo > 1 ? u.passo : null,
+      unidades: unidades,
+    );
+  }
+
+  /// A unidade em que o produto está agora (padrão se não houver lista).
+  UnidadeVenda? get unidadeAtual {
+    for (final x in unidades) {
+      if (x.codvol == unidade) return x;
+    }
+    return null;
+  }
 
   factory StockProduct.fromJson(Map<String, dynamic> json) {
     return StockProduct(
@@ -69,6 +169,7 @@ class StockProduct {
       agrupamentoMinimo: json['agrupamento_minimo'] == null
           ? null
           : int.tryParse(json['agrupamento_minimo'].toString()),
+      unidades: unidadesDoJson(json['unidades']),
     );
   }
 
@@ -88,6 +189,7 @@ class StockProduct {
         precoOriginal: precoOriginal ?? this.precoOriginal,
         precoBase: precoBase,
         agrupamentoMinimo: agrupamentoMinimo,
+        unidades: unidades,
       );
 }
 
@@ -150,6 +252,7 @@ class StockProductDetail extends StockProduct {
     super.preco,
     super.precoOriginal,
     super.agrupamentoMinimo,
+    super.unidades,
     this.complemento,
     this.ncm,
     this.caracteristicas,
@@ -172,6 +275,7 @@ class StockProductDetail extends StockProduct {
       preco: base.preco,
       precoOriginal: base.precoOriginal,
       agrupamentoMinimo: base.agrupamentoMinimo,
+      unidades: base.unidades,
       complemento: json['complemento']?.toString(),
       ncm: json['ncm']?.toString(),
       caracteristicas: json['caracteristicas']?.toString(),

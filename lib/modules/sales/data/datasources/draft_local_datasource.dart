@@ -104,6 +104,10 @@ class DraftItem {
   /// múltipla, então os botões andam de tantos em tantos.
   final int agrupamentoMinimo;
 
+  /// Unidade em que `quantidade`, `valorUnitario` e `precoBase` estão (CX,
+  /// PT...). Nula em item antigo = unidade padrão do produto.
+  final String? codvol;
+
   const DraftItem({
     required this.codprod,
     required this.descricao,
@@ -112,6 +116,7 @@ class DraftItem {
     required this.valorUnitario,
     this.precoBase = 0,
     this.agrupamentoMinimo = 1,
+    this.codvol,
   });
 
   double get total => quantidade * valorUnitario;
@@ -136,13 +141,14 @@ class DraftItem {
         valorUnitario: valorUnitario ?? this.valorUnitario,
         precoBase: precoBase,
         agrupamentoMinimo: agrupamentoMinimo,
+        codvol: codvol,
       );
 }
 
 /// Onde os rascunhos ficam. Toda edição escreve aqui na hora: é banco local,
 /// custa milissegundos, e é o que faz a tela responder sem rede.
 class DraftLocalDatasource {
-  static const _versao = 6;
+  static const _versao = 7;
   static const _arquivo = 'pedidos.db';
 
   Database? _db;
@@ -205,6 +211,7 @@ class DraftLocalDatasource {
             valor_unitario     REAL NOT NULL DEFAULT 0,
             preco_base         REAL NOT NULL DEFAULT 0,
             agrupamento_minimo INTEGER NOT NULL DEFAULT 1,
+            codvol             TEXT,
             PRIMARY KEY (uuid, codprod)
           )
         ''');
@@ -242,6 +249,9 @@ class DraftLocalDatasource {
               'ALTER TABLE rascunhos ADD COLUMN nunota_principal INTEGER');
           await db.execute('ALTER TABLE rascunhos ADD COLUMN '
               'aguarda_complemento INTEGER NOT NULL DEFAULT 0');
+        }
+        if (anterior < 7) {
+          await db.execute('ALTER TABLE rascunho_itens ADD COLUMN codvol TEXT');
         }
       },
     );
@@ -331,6 +341,7 @@ class DraftLocalDatasource {
               valorUnitario: (l['valor_unitario'] as num?)?.toDouble() ?? 0,
               precoBase: (l['preco_base'] as num?)?.toDouble() ?? 0,
               agrupamentoMinimo: (l['agrupamento_minimo'] as int?) ?? 1,
+              codvol: l['codvol'] as String?,
             ))
         .toList();
   }
@@ -366,6 +377,7 @@ class DraftLocalDatasource {
         'valor_unitario': i.valorUnitario,
         'preco_base': i.precoBase,
         'agrupamento_minimo': i.agrupamentoMinimo,
+        'codvol': i.codvol,
       };
 
   DraftOrder _daLinha(Map<String, Object?> l, List<DraftItem> itens) =>

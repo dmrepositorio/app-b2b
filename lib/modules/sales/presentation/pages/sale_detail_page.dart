@@ -139,7 +139,7 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
                               Text(item.descricao,
                                   style: _estilo(14, peso: FontWeight.w600)),
                               Text(
-                                '${item.quantidade} × cód. ${item.codprod}',
+                                '${item.quantidade}${item.unidade == null ? '' : ' ${item.unidade}'} × cód. ${item.codprod}',
                                 style: _estilo(12, cor: SoColor.muted),
                               ),
                             ],

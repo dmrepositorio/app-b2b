@@ -55,6 +55,9 @@ class ProductOrderRow extends StatelessWidget {
   final ValueChanged<int> onQuantidade;
   final void Function(StockProduct produto, int quantidade) onSimilarQty;
 
+  /// Troca a unidade de venda (PC, CX...). Só aparece com mais de uma.
+  final ValueChanged<String>? onUnidade;
+
   const ProductOrderRow({
     super.key,
     required this.produto,
@@ -68,6 +71,7 @@ class ProductOrderRow extends StatelessWidget {
     required this.onToggleSimilares,
     required this.onQuantidade,
     required this.onSimilarQty,
+    this.onUnidade,
   });
 
   @override
@@ -124,7 +128,10 @@ class ProductOrderRow extends StatelessWidget {
                           runSpacing: 6,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            _chip(produto.unidade ?? 'UN'),
+                            SeletorUnidade(
+                              produto: produto,
+                              onUnidade: onUnidade,
+                            ),
                             _chip(desc == null ? '0%' : '${desc.toStringAsFixed(0)}%'),
                             _stepper(
                               quantidade: quantidade,
@@ -371,6 +378,63 @@ class SimilarProductCard extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Etiqueta da unidade ("PC", "CX c/ 10"). Com mais de uma unidade e
+/// `onUnidade`, abre a lista para trocar.
+class SeletorUnidade extends StatelessWidget {
+  final StockProduct produto;
+  final ValueChanged<String>? onUnidade;
+
+  const SeletorUnidade({super.key, required this.produto, this.onUnidade});
+
+  @override
+  Widget build(BuildContext context) {
+    final rotulo = produto.unidadeAtual?.rotulo ?? produto.unidade ?? 'UN';
+    if (produto.unidades.length < 2 || onUnidade == null) return _chip(rotulo);
+
+    return PopupMenuButton<String>(
+      tooltip: 'Unidade de venda',
+      onSelected: onUnidade,
+      itemBuilder: (_) => [
+        for (final u in produto.unidades)
+          CheckedPopupMenuItem(
+            value: u.codvol,
+            checked: u.codvol == produto.unidade,
+            child: Text(
+              u.padrao
+                  ? '${u.codvol}${u.descricao == null ? '' : ' · ${u.descricao}'}'
+                  : '${u.codvol} c/ ${u.fator} ${_padrao(produto)}',
+            ),
+          ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: SoColor.offWhite,
+          border: Border.all(color: SoColor.primary),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              rotulo,
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+            ),
+            const Icon(Icons.arrow_drop_down, size: 16),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static String _padrao(StockProduct p) {
+    for (final u in p.unidades) {
+      if (u.padrao) return u.codvol;
+    }
+    return '';
   }
 }
 

@@ -326,12 +326,16 @@ class SaleItem {
   int quantidade;
   double valorUnitario;
 
+  /// Unidade da quantidade (CX, PT...); nula = padrão do produto.
+  final String? codvol;
+
   SaleItem({
     required this.codprod,
     required this.descricao,
     this.referencia,
     this.quantidade = 1,
     this.valorUnitario = 0,
+    this.codvol,
   });
 
   double get total => quantidade * valorUnitario;
@@ -400,12 +404,16 @@ class SalesOrderItem {
   final num quantidade;
   final double valorTotal;
 
+  /// Unidade em que o item foi vendido; a quantidade já vem nela.
+  final String? unidade;
+
   const SalesOrderItem({
     this.sequencia = 0,
     required this.codprod,
     required this.descricao,
     required this.quantidade,
     required this.valorTotal,
+    this.unidade,
   });
 
   factory SalesOrderItem.fromJson(Map<String, dynamic> json) => SalesOrderItem(
@@ -414,6 +422,7 @@ class SalesOrderItem {
         descricao: (json['descrprod'] ?? '').toString(),
         quantidade: num.tryParse(json['quantidade'].toString()) ?? 0,
         valorTotal: double.tryParse(json['valor_total'].toString()) ?? 0,
+        unidade: json['unidade']?.toString(),
       );
 }
 
@@ -529,6 +538,7 @@ class SalesDatasource {
                   'codprod': i.codprod,
                   'quantidade': i.quantidade,
                   'valor_unitario': i.valorUnitario,
+                  if (i.codvol != null) 'codvol': i.codvol,
                 })
             .toList(),
       },

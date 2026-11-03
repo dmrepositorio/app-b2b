@@ -270,11 +270,25 @@ class _ProductPickerPageState extends State<ProductPickerPage> {
     final vend = _codvend;
     if (vend == null) return;
     await _carrinho.setQty(
-      produto: p,
+      produto: _carrinho.naUnidade(p),
       quantidade: quantidade,
       codemp: _codemp,
       codvend: vend,
     );
+  }
+
+  /// Troca a unidade de venda do produto (PC, CX...); no carrinho, converte
+  /// a quantidade.
+  Future<void> _trocarUnidade(StockProduct produto, String codvol) async {
+    final vend = _codvend;
+    if (vend == null) return;
+    await _carrinho.trocarUnidade(
+      produto: produto,
+      codvol: codvol,
+      codemp: _codemp,
+      codvend: vend,
+    );
+    if (mounted) setState(() {});
   }
 
   Future<void> _toggleSimilares(StockProduct produto) async {
@@ -423,11 +437,14 @@ class _ProductPickerPageState extends State<ProductPickerPage> {
               }
               final p = _produtos[i];
               return ProductOrderRow(
-                produto: p,
+                produto: _carrinho.naUnidade(p),
                 quantidade: _carrinho.qtyOf(p.codprod),
                 expandido: _similaresAbertos.contains(p.codprod),
                 carregandoSimilares: _similaresCarregando.contains(p.codprod),
-                similares: _similares[p.codprod] ?? const [],
+                similares: (_similares[p.codprod] ?? const <StockProduct>[])
+                    .map(_carrinho.naUnidade)
+                    .toList(),
+                onUnidade: (u) => _trocarUnidade(p, u),
                 qtySimilares: {
                   for (final s in _similares[p.codprod] ?? const <StockProduct>[])
                     s.codprod: _carrinho.qtyOf(s.codprod),

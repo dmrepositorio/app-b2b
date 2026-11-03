@@ -497,6 +497,7 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
                   referencia: i.referencia,
                   quantidade: i.quantidade,
                   valorUnitario: i.valorUnitario,
+                  codvol: i.codvol,
                 ))
             .toList(),
       );
@@ -974,6 +975,15 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
                     onMais: () => _mudarQuantidade(item, 1),
                     onDigitar: (q) => _definirQuantidade(item, q),
                   ),
+                  // Unidade da quantidade: "3 CX" não é "3 PC".
+                  if (item.codvol != null)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: Text(
+                        item.codvol!,
+                        style: _estilo(12, peso: FontWeight.w600, cor: SoColor.muted),
+                      ),
+                    ),
                   Expanded(
                     child: Text(
                       _moeda(item.total),

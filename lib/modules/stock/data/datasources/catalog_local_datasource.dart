@@ -1,5 +1,6 @@
 // Dart imports:
 import 'dart:async';
+import 'dart:convert';
 
 // Package imports:
 import 'package:path/path.dart' as p;
@@ -18,7 +19,7 @@ import 'package:app_jspecas/modules/stock/data/datasources/stock_datasource.dart
 /// `PERCENTUAL = -3`. Guardar preço por produto x tabela seriam milhões de
 /// linhas; assim são 172 mil + 18.
 class CatalogLocalDatasource {
-  static const _versao = 7;
+  static const _versao = 8;
   static const _arquivo = 'catalogo.db';
 
   Database? _db;
@@ -67,6 +68,14 @@ class CatalogLocalDatasource {
         if (de < 7) {
           await db.delete('sync', where: 'chave = ?', whereArgs: ['ultima_carga']);
         }
+
+        // Unidades de venda (CX, PT...) só chegam na carga. Mesmo esquema:
+        // sem a data da última carga, o próximo "Atualizar" traz tudo; até
+        // lá o produto vende só na unidade padrão.
+        if (de < 8) {
+          await db.execute('ALTER TABLE produtos ADD COLUMN unidades TEXT');
+          await db.delete('sync', where: 'chave = ?', whereArgs: ['ultima_carga']);
+        }
       },
     );
   }
@@ -81,6 +90,8 @@ class CatalogLocalDatasource {
         unidade            TEXT,
         preco_base         REAL,
         agrupamento_minimo INTEGER,
+        -- JSON com as unidades de venda (padrão + alternativas da TGFVOA).
+        unidades           TEXT,
         busca              TEXT
       )
     ''');
@@ -182,6 +193,8 @@ class CatalogLocalDatasource {
           'unidade': i['unidade'],
           'preco_base': i['preco_base'],
           'agrupamento_minimo': i['agrupamento_minimo'],
+          'unidades':
+              i['unidades'] == null ? null : jsonEncode(i['unidades']),
           'busca': busca,
         },
         conflictAlgorithm: ConflictAlgorithm.replace,
@@ -546,6 +559,9 @@ class CatalogLocalDatasource {
           : (percentual == null ? base : base * (1 + percentual / 100)),
       precoBase: base,
       agrupamentoMinimo: l['agrupamento_minimo'] as int?,
+      unidades: l['unidades'] == null
+          ? const []
+          : unidadesDoJson(jsonDecode(l['unidades'] as String)),
     );
   }
 }
