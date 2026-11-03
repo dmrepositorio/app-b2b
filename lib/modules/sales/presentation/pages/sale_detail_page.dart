@@ -142,6 +142,25 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
                                 '${item.quantidade}${item.unidade == null ? '' : ' ${item.unidade}'} × cód. ${item.codprod}',
                                 style: _estilo(12, cor: SoColor.muted),
                               ),
+                              // Preço combinado pelo vendedor: o do ERP
+                              // riscado ao lado do que foi cobrado.
+                              if (item.precoAlterado)
+                                Text.rich(
+                                  TextSpan(children: [
+                                    TextSpan(
+                                      text: _moeda(item.precoBase!),
+                                      style: const TextStyle(
+                                          decoration:
+                                              TextDecoration.lineThrough),
+                                    ),
+                                    TextSpan(
+                                      text: '  ${_moeda(item.valorUnitario!)}'
+                                          '${item.unidade == null ? '' : '/${item.unidade}'}'
+                                          '${item.descontoPercentual > 0 ? '  ·  -${item.descontoPercentual.toStringAsFixed(2).replaceAll('.', ',')}%' : ''}',
+                                    ),
+                                  ]),
+                                  style: _estilo(12, cor: SoColor.muted),
+                                ),
                             ],
                           ),
                         ),

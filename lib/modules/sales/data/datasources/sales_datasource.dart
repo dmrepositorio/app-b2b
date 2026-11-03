@@ -115,11 +115,25 @@ class Negotiation {
   /// Negociação Pix: o ERP só confirma o pedido depois de gerada a cobrança.
   final bool pix;
 
+  /// % que o ERP soma ao preço de tabela nesta negociação (343 = 3). O preço
+  /// do catálogo vem sem ele.
+  final double juroNoPreco;
+
+  /// % de desconto por item que o ERP aceita sem liberação. Nulo = não
+  /// sabido (catálogo baixado antes do campo existir): sem aviso.
+  final double? descontoMaximo;
+
+  /// Teto do total do pedido quando o vendedor aumenta o preço. Nulo = sem.
+  final double? valorMaximo;
+
   const Negotiation({
     required this.codtipvenda,
     required this.descricao,
     required this.doVendedor,
     this.pix = false,
+    this.juroNoPreco = 0,
+    this.descontoMaximo,
+    this.valorMaximo,
   });
 
   factory Negotiation.fromJson(Map<String, dynamic> json) => Negotiation(
@@ -127,6 +141,9 @@ class Negotiation {
         descricao: json['descricao'].toString(),
         doVendedor: json['do_vendedor'] == true,
         pix: json['pix'] == true,
+        juroNoPreco: double.tryParse('${json['juro_no_preco'] ?? 0}') ?? 0,
+        descontoMaximo: double.tryParse('${json['desconto_maximo']}'),
+        valorMaximo: double.tryParse('${json['valor_maximo']}'),
       );
 }
 
@@ -329,6 +346,10 @@ class SaleItem {
   /// Unidade da quantidade (CX, PT...); nula = padrão do produto.
   final String? codvol;
 
+  /// Preço unitário combinado pelo vendedor, na unidade do item. Nulo = o
+  /// preço do ERP.
+  final double? precoAjustado;
+
   SaleItem({
     required this.codprod,
     required this.descricao,
@@ -336,6 +357,7 @@ class SaleItem {
     this.quantidade = 1,
     this.valorUnitario = 0,
     this.codvol,
+    this.precoAjustado,
   });
 
   double get total => quantidade * valorUnitario;
@@ -407,6 +429,14 @@ class SalesOrderItem {
   /// Unidade em que o item foi vendido; a quantidade já vem nela.
   final String? unidade;
 
+  /// Preço unitário líquido (com o ajuste do vendedor ou a promoção).
+  final double? valorUnitario;
+
+  /// Preço do ERP por unidade do item, antes do ajuste.
+  final double? precoBase;
+
+  final double descontoPercentual;
+
   const SalesOrderItem({
     this.sequencia = 0,
     required this.codprod,
@@ -414,7 +444,16 @@ class SalesOrderItem {
     required this.quantidade,
     required this.valorTotal,
     this.unidade,
+    this.valorUnitario,
+    this.precoBase,
+    this.descontoPercentual = 0,
   });
+
+  /// O preço saiu diferente do ERP: a tela risca o base.
+  bool get precoAlterado =>
+      valorUnitario != null &&
+      precoBase != null &&
+      (valorUnitario! - precoBase!).abs() >= 0.005;
 
   factory SalesOrderItem.fromJson(Map<String, dynamic> json) => SalesOrderItem(
         sequencia: int.tryParse(json['sequencia']?.toString() ?? '') ?? 0,
@@ -423,6 +462,10 @@ class SalesOrderItem {
         quantidade: num.tryParse(json['quantidade'].toString()) ?? 0,
         valorTotal: double.tryParse(json['valor_total'].toString()) ?? 0,
         unidade: json['unidade']?.toString(),
+        valorUnitario: double.tryParse('${json['valor_unitario']}'),
+        precoBase: double.tryParse('${json['preco_base']}'),
+        descontoPercentual:
+            double.tryParse('${json['desconto_percentual'] ?? 0}') ?? 0,
       );
 }
 
@@ -539,6 +582,7 @@ class SalesDatasource {
                   'quantidade': i.quantidade,
                   'valor_unitario': i.valorUnitario,
                   if (i.codvol != null) 'codvol': i.codvol,
+                  if (i.precoAjustado != null) 'preco_ajustado': i.precoAjustado,
                 })
             .toList(),
       },

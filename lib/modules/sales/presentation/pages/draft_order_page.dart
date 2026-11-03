@@ -127,6 +127,9 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
                 descricao: (l['descricao'] as String?) ?? '',
                 doVendedor: l['do_vendedor'] == 1,
                 pix: l['pix'] == 1,
+                juroNoPreco: (l['juro_no_preco'] as num?)?.toDouble() ?? 0,
+                descontoMaximo: (l['desconto_maximo'] as num?)?.toDouble(),
+                valorMaximo: (l['valor_maximo'] as num?)?.toDouble(),
               ))
           .toList();
     }
@@ -372,6 +375,121 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
   bool _ehPix(int? codtipvenda) =>
       _pagamentos.any((n) => n.codtipvenda == codtipvenda && n.pix);
 
+  /// Negociação escolhida no rascunho; nula sem escolha.
+  Negotiation? get _negociacao {
+    for (final n in _pagamentos) {
+      if (n.codtipvenda == _rascunho?.codtipvenda) return n;
+    }
+    return null;
+  }
+
+  /// Preço do ERP para o item, referência do ajuste. Sem negociação, o de
+  /// tabela.
+  double _referencia(DraftItem item) =>
+      item.precoErp(_negociacao?.juroNoPreco ?? 0);
+
+  /// Desconto acima do que a negociação aceita: o pedido sobe, mas o ERP
+  /// pede liberação. O app só avisa.
+  bool _passaDoLimite(DraftItem item) {
+    final desconto = item.efeitoDoAjuste(_referencia(item)).desconto;
+    return desconto != null &&
+        descontoPassaDoLimite(desconto, _negociacao?.descontoMaximo);
+  }
+
+  /// "desconto 4,03%" / "excedente R$ 0,79/PC"; nulo sem efeito.
+  String? _efeito(DraftItem item) {
+    final e = item.efeitoDoAjuste(_referencia(item));
+    if (e.excedente != null) {
+      return 'excedente ${_moeda(e.excedente!)}/${item.codvol ?? 'un'}';
+    }
+    if (e.desconto == null) return null;
+    return _passaDoLimite(item)
+        ? 'desconto ${_pct(e.desconto!)} passa do limite '
+            '(${_pct(_negociacao!.descontoMaximo!)}): vai para '
+            'liberação no ERP'
+        : 'desconto ${_pct(e.desconto!)}';
+  }
+
+  /// Vendedor combina o preço unitário do item. Vazio = preço do ERP.
+  /// Produto em promoção não aceita (a API recusa).
+  Future<void> _ajustarPreco(DraftItem item) async {
+    final r = _rascunho!;
+    final promocoes =
+        await StockDatasource(restClient: _api.restClient).promocoes(
+      codprods: [item.codprod],
+      codemp: r.codemp,
+      codparc: r.codparc,
+    );
+    if (!mounted) return;
+    if (promocoes.containsKey(item.codprod)) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(const SnackBar(
+          content: Text(
+              'Produto em promoção: o preço não pode ser alterado.'),
+        ));
+      return;
+    }
+
+    final escolha = await showDialog<({double? preco})>(
+      context: context,
+      builder: (_) => _AjustePrecoDialog(
+        item: item,
+        referencia: _referencia(item),
+        efeito: _efeito,
+        passaDoLimite: _passaDoLimite,
+      ),
+    );
+    if (escolha == null || !mounted) return;
+
+    await _alterar(_com(
+      itens: _rascunho!.itens
+          .map((i) =>
+              i.codprod == item.codprod ? i.comPrecoAjustado(escolha.preco) : i)
+          .toList(),
+    ));
+  }
+
+  /// Aumento de preço com o total estimado acima do teto da negociação: a
+  /// API recusa. Avisa antes; `true` = seguir com o envio.
+  Future<bool> _confereValorMaximo(DraftOrder r) async {
+    final maximo = _negociacao?.valorMaximo;
+    if (maximo == null) return true;
+    final aumentou = r.itens.any(
+        (i) => i.efeitoDoAjuste(_referencia(i)).excedente != null);
+    if (!aumentou) return true;
+
+    final total = r.itens.fold<double>(
+          0,
+          (s, i) => s + i.quantidade * (i.precoAjustado ?? _referencia(i)),
+        ) +
+        _freteCobrado(r.frete, r.ciffob);
+    if (total <= maximo) return true;
+
+    final seguir = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Acima do máximo da negociação'),
+        content: Text(
+          'Com o preço ajustado o pedido fica em cerca de ${_moeda(total)}, '
+          'acima do máximo da negociação (${_moeda(maximo)}). O ERP deve '
+          'recusar o envio.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(true),
+            child: const Text('Enviar assim'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialog).pop(false),
+            child: const Text('Revisar preços'),
+          ),
+        ],
+      ),
+    );
+    return seguir == true;
+  }
+
   Future<void> _adicionarProdutos() async {
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -471,6 +589,7 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
   /// tabela do cliente, na hora de gravar.
   Future<void> _enviar() async {
     final r = _rascunho!;
+    if (!await _confereValorMaximo(r) || !mounted) return;
 
     setState(() {
       _enviando = true;
@@ -498,6 +617,7 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
                   quantidade: i.quantidade,
                   valorUnitario: i.valorUnitario,
                   codvol: i.codvol,
+                  precoAjustado: i.precoAjustado,
                 ))
             .toList(),
       );
@@ -1000,15 +1120,155 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
                   ),
                 ],
               ),
+              _linhaDoPreco(item),
             ],
           ),
         ),
       ],
     );
   }
+
+  /// Preço combinado (ou o link para combinar) e o efeito dele.
+  Widget _linhaDoPreco(DraftItem item) {
+    final efeito = _efeito(item);
+    final passou = _passaDoLimite(item);
+    final un = item.codvol ?? 'un';
+
+    return InkWell(
+      key: ValueKey('ajustar-preco-${item.codprod}'),
+      onTap: () => _ajustarPreco(item),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(Icons.edit_outlined, size: 14, color: SoColor.muted),
+            const Gap(6),
+            Expanded(
+              child: Text(
+                item.precoAjustado == null
+                    ? 'Ajustar preço'
+                    : [
+                        '${_moeda(item.precoAjustado!)}/$un '
+                            '(ERP ${_moeda(_referencia(item))})',
+                        if (efeito != null) efeito,
+                      ].join('  ·  '),
+                style: _estilo(12,
+                    cor: passou ? SoColor.warning : SoColor.muted),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 // ------------------------------------------------- peças visuais da tela
+
+/// Digita o preço unitário combinado, vendo a referência do ERP e o efeito.
+/// Devolve `(preco: null)` para voltar ao preço do ERP; nulo = cancelou.
+class _AjustePrecoDialog extends StatefulWidget {
+  final DraftItem item;
+  final double referencia;
+  final String? Function(DraftItem) efeito;
+  final bool Function(DraftItem) passaDoLimite;
+
+  const _AjustePrecoDialog({
+    required this.item,
+    required this.referencia,
+    required this.efeito,
+    required this.passaDoLimite,
+  });
+
+  @override
+  State<_AjustePrecoDialog> createState() => _AjustePrecoDialogState();
+}
+
+class _AjustePrecoDialogState extends State<_AjustePrecoDialog> {
+  late final _campo = TextEditingController(
+    text: widget.item.precoAjustado == null
+        ? ''
+        : widget.item.precoAjustado!.toStringAsFixed(2).replaceAll('.', ','),
+  );
+
+  @override
+  void dispose() {
+    _campo.dispose();
+    super.dispose();
+  }
+
+  /// "5,50", "5.50" ou "1.234,50". Vazio ou inválido = nulo.
+  double? get _preco {
+    var t = _campo.text.trim();
+    if (t.contains(',')) t = t.replaceAll('.', '').replaceAll(',', '.');
+    final v = double.tryParse(t);
+    if (v == null || v <= 0) return null;
+    return (v * 100).roundToDouble() / 100;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final preco = _preco;
+    final un = widget.item.codvol ?? 'un';
+    final simulado = widget.item.comPrecoAjustado(preco);
+    final efeito = widget.efeito(simulado);
+
+    return AlertDialog(
+      title: const Text('Preço do item'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(widget.item.descricao,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: _estilo(13, peso: FontWeight.w600)),
+          const Gap(4),
+          Text('Preço do ERP: ${_moeda(widget.referencia)}/$un',
+              style: _estilo(12.5, cor: SoColor.muted)),
+          const Gap(12),
+          TextField(
+            controller: _campo,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) => setState(() {}),
+            style: _estilo(14),
+            decoration: _decoracao(hint: 'Vazio = preço do ERP').copyWith(
+              prefixText: 'R\$ ',
+              suffixText: '/$un',
+            ),
+          ),
+          if (efeito != null) ...[
+            const Gap(8),
+            Text(
+              efeito,
+              style: _estilo(12.5,
+                  cor: widget.passaDoLimite(simulado)
+                      ? SoColor.warning
+                      : SoColor.muted),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        if (widget.item.precoAjustado != null)
+          TextButton(
+            onPressed: () => Navigator.of(context).pop((preco: null)),
+            child: const Text('Preço do ERP'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop((preco: preco)),
+          child: const Text('Aplicar'),
+        ),
+      ],
+    );
+  }
+}
 
 TextStyle _estilo(
   double tamanho, {
@@ -2129,6 +2389,10 @@ String _moeda(num valor) => NumberFormat.currency(
       symbol: 'R\$',
       decimalDigits: 2,
     ).format(valor);
+
+/// "3,05%": trunca em duas casas, como a mensagem da API.
+String _pct(double valor) =>
+    '${NumberFormat('#,##0.##', 'pt_BR').format((valor * 100).truncate() / 100)}%';
 
 /// Maiúsculas e sem acento, para "à vista" achar "A VISTA".
 String _normalizar(String texto) {

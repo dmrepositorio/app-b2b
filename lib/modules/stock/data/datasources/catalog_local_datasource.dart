@@ -19,7 +19,7 @@ import 'package:app_jspecas/modules/stock/data/datasources/stock_datasource.dart
 /// `PERCENTUAL = -3`. Guardar preço por produto x tabela seriam milhões de
 /// linhas; assim são 172 mil + 18.
 class CatalogLocalDatasource {
-  static const _versao = 8;
+  static const _versao = 9;
   static const _arquivo = 'catalogo.db';
 
   Database? _db;
@@ -75,6 +75,19 @@ class CatalogLocalDatasource {
         if (de < 8) {
           await db.execute('ALTER TABLE produtos ADD COLUMN unidades TEXT');
           await db.delete('sync', where: 'chave = ?', whereArgs: ['ultima_carga']);
+        }
+
+        // Negociação ganhou juro no preço e limites do ajuste de preço.
+        // ALTER, como o Pix: até a próxima carga ficam nulos (sem juro e sem
+        // aviso de limite).
+        if (de < 9) {
+          for (final coluna in [
+            'juro_no_preco REAL',
+            'desconto_maximo REAL',
+            'valor_maximo REAL',
+          ]) {
+            await db.execute('ALTER TABLE negociacoes ADD COLUMN $coluna');
+          }
         }
       },
     );
@@ -153,7 +166,10 @@ class CatalogLocalDatasource {
         descricao   TEXT,
         do_vendedor INTEGER,
         ordem       INTEGER,
-        pix         INTEGER NOT NULL DEFAULT 0
+        pix         INTEGER NOT NULL DEFAULT 0,
+        juro_no_preco   REAL,
+        desconto_maximo REAL,
+        valor_maximo    REAL
       )
     ''');
 
@@ -290,6 +306,9 @@ class CatalogLocalDatasource {
           'do_vendedor': itens[i]['do_vendedor'] == true ? 1 : 0,
           'ordem': i,
           'pix': itens[i]['pix'] == true ? 1 : 0,
+          'juro_no_preco': itens[i]['juro_no_preco'],
+          'desconto_maximo': itens[i]['desconto_maximo'],
+          'valor_maximo': itens[i]['valor_maximo'],
         },
         conflictAlgorithm: ConflictAlgorithm.replace,
       );

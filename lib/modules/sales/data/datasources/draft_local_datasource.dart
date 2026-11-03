@@ -72,8 +72,7 @@ class DraftOrder {
     this.itens = const [],
   });
 
-  double get totalItens =>
-      itens.fold(0.0, (soma, i) => soma + i.quantidade * i.valorUnitario);
+  double get totalItens => itens.fold(0.0, (soma, i) => soma + i.total);
 
   /// Entrega em endereço salvo exige a transportadora daquela cidade: a do
   /// cadastro do cliente pode nem atender (a API recusa sem ela).
@@ -108,6 +107,10 @@ class DraftItem {
   /// PT...). Nula em item antigo = unidade padrão do produto.
   final String? codvol;
 
+  /// Preço unitário combinado pelo vendedor, na unidade do item (`codvol`).
+  /// Nulo = o preço do ERP. Vai no envio como `preco_ajustado`.
+  final double? precoAjustado;
+
   const DraftItem({
     required this.codprod,
     required this.descricao,
@@ -117,11 +120,47 @@ class DraftItem {
     this.precoBase = 0,
     this.agrupamentoMinimo = 1,
     this.codvol,
+    this.precoAjustado,
   });
 
-  double get total => quantidade * valorUnitario;
+  double get total => quantidade * (precoAjustado ?? valorUnitario);
 
   DraftItem comQuantidade(int nova) => _copia(quantidade: nova);
+
+  /// Nulo volta ao preço do ERP.
+  DraftItem comPrecoAjustado(double? preco) => DraftItem(
+        codprod: codprod,
+        descricao: descricao,
+        referencia: referencia,
+        quantidade: quantidade,
+        valorUnitario: valorUnitario,
+        precoBase: precoBase,
+        agrupamentoMinimo: agrupamentoMinimo,
+        codvol: codvol,
+        precoAjustado: preco,
+      );
+
+  /// Preço que o ERP cobra na unidade do item: o da tabela do cliente mais
+  /// o juro da negociação (343: 5,0584 × 1,03 = 5,2102). É a referência do
+  /// ajuste — a API compara com ele.
+  double precoErp(double juroNoPreco) =>
+      valorUnitario * (1 + juroNoPreco / 100);
+
+  /// Efeito do preço ajustado sobre a referência: `desconto` em % quando
+  /// abaixo, `excedente` em R$ por unidade quando acima. Os dois nulos sem
+  /// ajuste ou com diferença menor que meio centavo (a API ignora).
+  ({double? desconto, double? excedente}) efeitoDoAjuste(double referencia) {
+    final preco = precoAjustado;
+    if (preco == null ||
+        referencia <= 0 ||
+        (preco - referencia).abs() < 0.005) {
+      return (desconto: null, excedente: null);
+    }
+    if (preco > referencia) {
+      return (desconto: null, excedente: preco - referencia);
+    }
+    return (desconto: (1 - preco / referencia) * 100, excedente: null);
+  }
 
   /// Repreça pela tabela do cliente: base x (1 + percentual/100), o mesmo
   /// cálculo que o `SNK_PRECO` faz no ERP.
@@ -142,13 +181,19 @@ class DraftItem {
         precoBase: precoBase,
         agrupamentoMinimo: agrupamentoMinimo,
         codvol: codvol,
+        precoAjustado: precoAjustado,
       );
 }
+
+/// Desconto passa do que a negociação aceita sem liberação? Trunca em duas
+/// casas antes de comparar, como a API. Limite nulo = não sabido, sem aviso.
+bool descontoPassaDoLimite(double desconto, double? limite) =>
+    limite != null && (desconto * 100).truncate() / 100 > limite;
 
 /// Onde os rascunhos ficam. Toda edição escreve aqui na hora: é banco local,
 /// custa milissegundos, e é o que faz a tela responder sem rede.
 class DraftLocalDatasource {
-  static const _versao = 7;
+  static const _versao = 8;
   static const _arquivo = 'pedidos.db';
 
   Database? _db;
@@ -212,6 +257,7 @@ class DraftLocalDatasource {
             preco_base         REAL NOT NULL DEFAULT 0,
             agrupamento_minimo INTEGER NOT NULL DEFAULT 1,
             codvol             TEXT,
+            preco_ajustado     REAL,
             PRIMARY KEY (uuid, codprod)
           )
         ''');
@@ -252,6 +298,10 @@ class DraftLocalDatasource {
         }
         if (anterior < 7) {
           await db.execute('ALTER TABLE rascunho_itens ADD COLUMN codvol TEXT');
+        }
+        if (anterior < 8) {
+          await db.execute(
+              'ALTER TABLE rascunho_itens ADD COLUMN preco_ajustado REAL');
         }
       },
     );
@@ -342,6 +392,7 @@ class DraftLocalDatasource {
               precoBase: (l['preco_base'] as num?)?.toDouble() ?? 0,
               agrupamentoMinimo: (l['agrupamento_minimo'] as int?) ?? 1,
               codvol: l['codvol'] as String?,
+              precoAjustado: (l['preco_ajustado'] as num?)?.toDouble(),
             ))
         .toList();
   }
@@ -378,6 +429,7 @@ class DraftLocalDatasource {
         'preco_base': i.precoBase,
         'agrupamento_minimo': i.agrupamentoMinimo,
         'codvol': i.codvol,
+        'preco_ajustado': i.precoAjustado,
       };
 
   DraftOrder _daLinha(Map<String, Object?> l, List<DraftItem> itens) =>

@@ -9,7 +9,11 @@ class CartSession {
   CartSession._();
   static final CartSession instance = CartSession._();
 
-  final DraftLocalDatasource _local = DraftLocalDatasource();
+  DraftLocalDatasource _local = DraftLocalDatasource();
+
+  /// O teste troca o banco por um em memória.
+  @visibleForTesting
+  set local(DraftLocalDatasource local) => _local = local;
   final ValueNotifier<int> tick = ValueNotifier(0);
 
   DraftOrder? _atual;
@@ -41,7 +45,7 @@ class CartSession {
 
   /// Troca a unidade do produto. No carrinho, a quantidade é convertida pela
   /// unidade padrão e arredondada para cima no passo da nova (3 CX de 10 →
-  /// 30 PC; 25 PC → 3 CX).
+  /// 30 PC; 25 PC → 3 CX). O preço ajustado, que era na unidade antiga, sai.
   Future<void> trocarUnidade({
     required StockProduct produto,
     required String codvol,
@@ -145,6 +149,9 @@ class CartSession {
     if (qtd <= 0) {
       if (ix >= 0) itens.removeAt(ix);
     } else {
+      // O preço combinado é por unidade: mudou a unidade, volta ao do ERP.
+      final mesmaUnidade = ix >= 0 &&
+          (itens[ix].codvol ?? produto.unidade) == produto.unidade;
       final item = DraftItem(
         codprod: produto.codprod,
         descricao: produto.descrprod ?? 'Produto ${produto.codprod}',
@@ -154,6 +161,7 @@ class CartSession {
         precoBase: produto.precoBase ?? produto.preco ?? 0,
         agrupamentoMinimo: passo,
         codvol: produto.unidade,
+        precoAjustado: mesmaUnidade ? itens[ix].precoAjustado : null,
       );
       if (ix >= 0) {
         itens[ix] = item;
@@ -176,6 +184,12 @@ class CartSession {
       codparctransp: r.codparctransp,
       nometransp: r.nometransp,
       ciffob: r.ciffob,
+      codcontatoEntrega: r.codcontatoEntrega,
+      enderecoEntrega: r.enderecoEntrega,
+      codcidEntrega: r.codcidEntrega,
+      cidadeEntrega: r.cidadeEntrega,
+      nunotaPrincipal: r.nunotaPrincipal,
+      aguardaComplemento: r.aguardaComplemento,
       revisao: r.revisao,
       atualizadoEm: DateTime.now(),
       itens: itens,
