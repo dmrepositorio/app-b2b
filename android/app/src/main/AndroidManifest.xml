@@ -68,7 +68,13 @@
   <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" tools:node="remove" />
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-  <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
-  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
-  <uses-permission android:name="com.google.android.gms.permission.AD_ID" />
+  <!-- Sem armazenamento externo: PDF de pedido, boleto e nota vão para a
+       pasta do próprio app (getApplicationDocumentsDirectory). -->
+  <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" />
+  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
+  <!-- Sem ID de publicidade: o app não tem anúncio, e a declaração na Google
+       Play é "não usa". O Firebase Analytics puxava AD_ID e ADSERVICES. -->
+  <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
+  <uses-permission android:name="android.permission.ACCESS_ADSERVICES_AD_ID" tools:node="remove" />
+  <uses-permission android:name="android.permission.ACCESS_ADSERVICES_ATTRIBUTION" tools:node="remove" />
 </manifest>
