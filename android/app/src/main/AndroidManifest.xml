@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools">
 
   <!-- Check-in de visita: a localização real do vendedor é conferida contra o
        endereço do cliente. FINE porque COARSE erra por quarteirões, e a
@@ -58,6 +59,13 @@
   </application>
 
 
+  <!-- O open_filex declara acesso amplo a fotos, vídeos e áudio, e a Google
+       Play recusa sem justificativa. O app não precisa: abre só os arquivos
+       que ele mesmo gera, a galeria do cadastro de visita usa o seletor do
+       Android (image_picker) e o check-in usa a câmera. -->
+  <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove" />
+  <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" tools:node="remove" />
+  <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" tools:node="remove" />
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
