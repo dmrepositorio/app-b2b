@@ -114,13 +114,37 @@ class ProductOrderRow extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          '${produto.codprod}  ${produto.descrprod ?? ''}',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                        // Igual ao app antigo: "referência - nome - marca",
+                        // com o código do produto à direita.
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                [
+                                  produto.referencia,
+                                  produto.descrprod,
+                                  produto.marca,
+                                ]
+                                    .map((e) => e?.trim() ?? '')
+                                    .where((e) => e.isNotEmpty)
+                                    .join(' - '),
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const Gap(8),
+                            Text(
+                              '${produto.codprod}',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: SoColor.primary,
+                              ),
+                            ),
+                          ],
                         ),
                         const Gap(6),
                         Wrap(
