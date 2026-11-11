@@ -114,21 +114,14 @@ class ProductOrderRow extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Igual ao app antigo: "referência - nome - marca",
-                        // com o código do produto à direita.
+                        // "referência - nome", com a marca no fim, dentro do
+                        // parêntese da aplicação; código do produto à direita.
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Expanded(
                               child: Text(
-                                [
-                                  produto.referencia,
-                                  produto.descrprod,
-                                  produto.marca,
-                                ]
-                                    .map((e) => e?.trim() ?? '')
-                                    .where((e) => e.isNotEmpty)
-                                    .join(' - '),
+                                tituloProduto(produto),
                                 maxLines: 3,
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.bodySmall?.copyWith(
@@ -517,4 +510,21 @@ Widget _stepper({
       ],
     ),
   );
+}
+
+/// `ZM501 - AUTOMATICO MOTOR PARTIDA WAPSA (MF/VW/CARGO/IK7061/90881001/ZM)`.
+/// Nome terminado em parêntese recebe a marca lá dentro (`/ZM)`); sem
+/// parêntese, ela entra no fim como `(ZM)`.
+String tituloProduto(StockProduct p) {
+  final ref = p.referencia?.trim() ?? '';
+  var nome = (p.descrprod ?? '').trim();
+  final marca = p.marca?.trim() ?? '';
+  if (marca.isNotEmpty) {
+    nome = nome.endsWith(')')
+        ? '${nome.substring(0, nome.length - 1)}/$marca)'
+        : nome.isEmpty
+            ? marca
+            : '$nome ($marca)';
+  }
+  return [ref, nome].where((e) => e.isNotEmpty).join(' - ');
 }
