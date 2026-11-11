@@ -21,6 +21,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
 
 // Project imports:
+import 'package:app_jspecas/core/atualizacao/atualizacao_gate.dart';
 import 'package:app_jspecas/core/config/dependecy_injection.dart';
 import 'package:app_jspecas/core/core_providers.dart';
 import 'package:app_jspecas/core/firebase/firebase_providers.dart';
@@ -118,6 +119,8 @@ class App extends StatelessWidget {
               scrollBehavior: CustomScrollBehavior(),
               title: 'Força de Vendas | Social Distribuidora',
               routerConfig: getIt<GoRouter>(),
+              builder: (context, child) =>
+                  AtualizacaoGate(child: child ?? const SizedBox.shrink()),
               debugShowCheckedModeBanner: false,
               localizationsDelegates: const [
                 GlobalMaterialLocalizations.delegate,

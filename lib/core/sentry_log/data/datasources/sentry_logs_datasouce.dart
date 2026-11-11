@@ -1,5 +1,4 @@
 // Package imports:
-import 'package:app_jspecas/core/utils/helpers.dart';
 import 'package:app_jspecas/modules/auth/domain/entities/user.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
@@ -28,8 +27,6 @@ class SentryLogsDatasouceImpl implements SentryLogsDatasouce {
             'customerCnpj': user?.customer?.document,
             'customerMail': user?.customer?.email,
             'sellerId': user?.sellerId,
-            if (user?.password != null && user!.password!.isNotEmpty)
-              'passCode': Helpers.encodeBase64(value: user.password!),
           },
         ),
       );
