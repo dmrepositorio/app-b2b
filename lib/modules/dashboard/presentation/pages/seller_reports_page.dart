@@ -263,6 +263,10 @@ class _SellerReportsPageState extends State<SellerReportsPage> {
             'Devoluções no mês',
             meta == null ? '—' : _formatarMoeda(meta.devolucaoMes),
           ),
+          _linhaDetalhe(
+            'Donos MC',
+            meta == null ? '—' : _formatarMoeda(meta.excedenteMes),
+          ),
           if (meta?.diasRestantes != null && meta!.diasRestantes > 0)
             _linhaDetalhe('Dias úteis restantes', '${meta.diasRestantes}'),
           if (meta?.datamov != null)

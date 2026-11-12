@@ -17,6 +17,9 @@ class SalesGoal {
   final double pedidosFaturar;
   final double devolucaoMes;
 
+  /// "Donos MC" do painel do ERP: excedente líquido acumulado no mês.
+  final double excedenteMes;
+
   /// Pedidos digitados em qualquer status, hoje e no mês. O ERP só conta
   /// pedido liberado (a faturar) ou faturado (venda); o recém-feito fica aqui.
   final int pedidosHoje;
@@ -41,6 +44,7 @@ class SalesGoal {
     this.vendaMes = 0,
     this.pedidosFaturar = 0,
     this.devolucaoMes = 0,
+    this.excedenteMes = 0,
     this.pedidosHoje = 0,
     this.pedidosHojeValor = 0,
     this.pedidosMes = 0,
@@ -75,6 +79,8 @@ class SalesGoal {
           double.tryParse(json['pedidos_faturar']?.toString() ?? '') ?? 0,
       devolucaoMes:
           double.tryParse(json['devolucao_mes']?.toString() ?? '') ?? 0,
+      excedenteMes:
+          double.tryParse(json['excedente_mes']?.toString() ?? '') ?? 0,
       pedidosHoje: int.tryParse(json['pedidos_hoje']?.toString() ?? '') ?? 0,
       pedidosHojeValor:
           double.tryParse(json['pedidos_hoje_valor']?.toString() ?? '') ?? 0,
