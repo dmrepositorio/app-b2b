@@ -18,6 +18,8 @@ import 'package:app_jspecas/modules/customer/presentation/pages/customer_detail_
 import 'package:app_jspecas/modules/customer/presentation/pages/customer_form_page.dart';
 import 'package:app_jspecas/modules/customer/presentation/pages/customers_list_page.dart';
 import 'package:app_jspecas/modules/customer/presentation/widgets/checkin_sheet.dart';
+import 'package:app_jspecas/modules/customer/presentation/pages/meus_checkins_page.dart';
+import 'package:app_jspecas/modules/sales/presentation/pedido_do_cliente.dart';
 import 'package:app_jspecas/modules/customer/presentation/widgets/customer_picker.dart';
 import 'package:app_jspecas/modules/dashboard/presentation/pages/seller_reports_page.dart';
 import 'package:app_jspecas/modules/dashboard/presentation/widgets/seller_shell_bar.dart';
@@ -256,12 +258,31 @@ class _DashboardPageState extends State<DashboardPage> {
       codvend: codvend,
       nomeCliente: nome ?? 'Cliente #$codparc',
     );
-    if (ok == true && mounted) await _carregarPainel();
+    if (ok != true || !mounted) return;
+
+    // Visita registrada: já abre o pedido deste cliente, na aba da Home.
+    await abrirPedidoDoCliente(
+      context,
+      codparc: codparc,
+      nome: nome ?? 'Cliente #$codparc',
+      codvend: codvend,
+      navigator: _homeNavKey.currentState,
+    );
+    if (mounted) await _carregarPainel();
   }
 
   void _abrirCliente(int codparc) {
     _homeNavKey.currentState?.push(
       MaterialPageRoute(builder: (_) => CustomerDetailPage(codparc: codparc)),
+    );
+  }
+
+  void _abrirMeusCheckins() {
+    final codvend = getIt<MenuCubit>().user?.sellerId?.toInt();
+    if (codvend == null) return;
+
+    _homeNavKey.currentState?.push(
+      MaterialPageRoute(builder: (_) => MeusCheckinsPage(codvend: codvend)),
     );
   }
 
@@ -442,6 +463,7 @@ class _DashboardPageState extends State<DashboardPage> {
           onProdutos: _abrirProdutos,
           onOfertas: () => _abrirProdutos(ofertas: true),
           onCheckin: _checkin,
+          onMeusCheckins: _abrirMeusCheckins,
         ),
         if (painel != null) ...[
           const Gap(20),
@@ -917,6 +939,7 @@ class _AtalhosRow extends StatelessWidget {
   final VoidCallback onProdutos;
   final VoidCallback onOfertas;
   final VoidCallback onCheckin;
+  final VoidCallback onMeusCheckins;
 
   const _AtalhosRow({
     required this.onPedido,
@@ -925,6 +948,7 @@ class _AtalhosRow extends StatelessWidget {
     required this.onProdutos,
     required this.onOfertas,
     required this.onCheckin,
+    required this.onMeusCheckins,
   });
 
   @override
@@ -936,42 +960,53 @@ class _AtalhosRow extends StatelessWidget {
       (Icons.inventory_2_outlined, 'Produtos', onProdutos),
       (Icons.local_offer_outlined, 'Ofertas', onOfertas),
       (Icons.where_to_vote_outlined, 'Check-in', onCheckin),
+      (Icons.fact_check_outlined, 'Meus check-ins', onMeusCheckins),
     ];
 
-    // Duas linhas de três: com seis numa linha só os rótulos cortavam.
+    // Linhas de três: com seis numa linha só os rótulos cortavam. A última
+    // linha completa com espaço vazio para os cards manterem a largura.
     Widget linha(int de) => Row(
-        children: [
-          for (var i = de; i < de + 3; i++) ...[
-            if (i > de) const Gap(8),
-            Expanded(
-              child: SoCard(
-                onTap: atalhos[i].$3,
-                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SoIconBubble(atalhos[i].$1, size: 40),
-                    const Gap(8),
-                    Text(
-                      atalhos[i].$2,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: soFontFamily,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: SoColor.ink,
-                      ),
+          children: [
+            for (var i = de; i < de + 3; i++) ...[
+              if (i > de) const Gap(8),
+              if (i >= atalhos.length)
+                const Expanded(child: SizedBox())
+              else
+                Expanded(
+                  child: SoCard(
+                    onTap: atalhos[i].$3,
+                    padding:
+                        const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SoIconBubble(atalhos[i].$1, size: 40),
+                        const Gap(8),
+                        Text(
+                          atalhos[i].$2,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: soFontFamily,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: SoColor.ink,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
+            ],
           ],
-        ],
-      );
+        );
 
-    return Column(children: [linha(0), const Gap(8), linha(3)]);
+    return Column(children: [
+      for (var de = 0; de < atalhos.length; de += 3) ...[
+        if (de > 0) const Gap(8),
+        linha(de),
+      ],
+    ]);
   }
 }
 
@@ -1120,10 +1155,11 @@ class _SellerProfileTab extends StatelessWidget {
                     backgroundColor: MaterialTheme.brandOrangeTint,
                     child: Text(
                       initials,
-                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                            color: MaterialTheme.brandOrange,
-                            fontWeight: FontWeight.w700,
-                          ),
+                      style:
+                          Theme.of(context).textTheme.headlineMedium?.copyWith(
+                                color: MaterialTheme.brandOrange,
+                                fontWeight: FontWeight.w700,
+                              ),
                     ),
                   ),
                   Positioned(

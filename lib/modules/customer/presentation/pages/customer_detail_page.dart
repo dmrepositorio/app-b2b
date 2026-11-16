@@ -14,6 +14,7 @@ import 'package:app_jspecas/modules/customer/presentation/pages/customer_form_pa
 import 'package:app_jspecas/modules/customer/presentation/widgets/checkin_sheet.dart';
 import 'package:app_jspecas/modules/menu/presentation/bloc/menu_cubit.dart';
 import 'package:app_jspecas/modules/customer/utils/customer_format.dart';
+import 'package:app_jspecas/modules/sales/presentation/pedido_do_cliente.dart';
 
 /// Abre o cliente da lista. Recarrega pelo código porque a lista traz só o
 /// endereço por chave — os nomes de rua/bairro/cidade só vêm no detalhe.
@@ -93,7 +94,17 @@ class _CustomerDetailPageState extends State<CustomerDetailPage> {
       nomeCliente: customer.nome,
     );
 
-    if (ok == true && mounted) await _load();
+    if (ok != true || !mounted) return;
+
+    // Visita registrada: já abre o pedido deste cliente.
+    await abrirPedidoDoCliente(
+      context,
+      codparc: customer.codparc,
+      nome: customer.nome,
+      codvend: codvend,
+    );
+
+    if (mounted) await _load();
   }
 
   @override

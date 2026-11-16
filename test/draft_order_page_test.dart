@@ -725,4 +725,49 @@ void complementoTests() {
     } catch (_) {}
     expect(client.calls.last, contains('aguarda_complemento: true'));
   });
+
+  testWidgets('observação do pedido grava no rascunho e vai no envio',
+      (tester) async {
+    telaDoDesign(tester);
+    final local = _RascunhosFake(rascunhoComCliente());
+    await tester.pumpWidget(tela(rascunhoComCliente(), local: local));
+    await tester.pumpAndSettle();
+
+    final campo = find.widgetWithText(TextField, '').last;
+    await tester.scrollUntilVisible(
+      find.text('Observação do pedido (opcional)'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.enterText(campo, 'Cliente retira às 14h');
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(local.rascunho!.observacao, 'Cliente retira às 14h');
+    await saveFlowShot(tester, 'pedido_observacao');
+
+    final client = FakeRestClient();
+    final api = SalesDatasource(restClient: client);
+    try {
+      await api.create(
+        codparc: 17865,
+        codvend: 49,
+        codemp: 1,
+        codtipvenda: 2,
+        observacao: '  Cliente retira às 14h  ',
+        itens: const [],
+      );
+    } catch (_) {}
+    expect(client.calls.last, contains('observacao: Cliente retira às 14h'));
+
+    try {
+      await api.create(
+        codparc: 17865,
+        codvend: 49,
+        codemp: 1,
+        codtipvenda: 2,
+        observacao: '   ',
+        itens: const [],
+      );
+    } catch (_) {}
+    expect(client.calls.last, isNot(contains('observacao')));
+  });
 }

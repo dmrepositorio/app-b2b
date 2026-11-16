@@ -190,6 +190,7 @@ class CartSession {
       cidadeEntrega: r.cidadeEntrega,
       nunotaPrincipal: r.nunotaPrincipal,
       aguardaComplemento: r.aguardaComplemento,
+      observacao: r.observacao,
       revisao: r.revisao,
       atualizadoEm: DateTime.now(),
       itens: itens,

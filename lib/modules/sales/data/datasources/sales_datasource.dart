@@ -555,6 +555,7 @@ class SalesDatasource {
     int? codcontatoEntrega,
     int? nunotaPrincipal,
     bool aguardaComplemento = false,
+    String? observacao,
     required List<SaleItem> itens,
     String? uuid,
     int? revisao,
@@ -576,6 +577,9 @@ class SalesDatasource {
         // Complemento: a API herda do principal a entrega e usa a TOP dele.
         if (nunotaPrincipal != null) 'nunota_principal': nunotaPrincipal,
         if (aguardaComplemento) 'aguarda_complemento': true,
+        // Vai para o TGFCAB.AD_OBSPED, como na web.
+        if (observacao != null && observacao.trim().isNotEmpty)
+          'observacao': observacao.trim(),
         'itens': itens
             .map((i) => {
                   'codprod': i.codprod,

@@ -1,3 +1,4 @@
+import 'dart:async';
 // Flutter imports:
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -55,6 +56,11 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
   String? _erro;
   String _buscaItem = '';
 
+  /// Observação do pedido. Grava no rascunho ao digitar, com uma pausa, para
+  /// não reescrever o banco a cada letra.
+  final _observacao = TextEditingController();
+  Timer? _gravarObservacao;
+
   /// Situação, crédito e cidade do cliente escolhido. Nula sem rede: o
   /// rascunho é offline, e o aviso só aparece quando a API responde.
   SituacaoCliente? _situacao;
@@ -72,6 +78,22 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
     _carregar();
   }
 
+  @override
+  void dispose() {
+    _gravarObservacao?.cancel();
+    _observacao.dispose();
+    super.dispose();
+  }
+
+  void _observacaoMudou(String texto) {
+    _gravarObservacao?.cancel();
+    _gravarObservacao = Timer(const Duration(milliseconds: 600), () {
+      if (!mounted || _rascunho == null) return;
+      if ((_rascunho!.observacao ?? '') == texto) return;
+      _alterar(_com(observacao: texto));
+    });
+  }
+
   Future<void> _carregar() async {
     final rascunho = await _local.porUuid(widget.uuid);
     final pagamentos = await _formasDePagamento(rascunho?.codvend);
@@ -83,6 +105,7 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
       _pagamentos = pagamentos;
       _percentual = percentual;
     });
+    _observacao.text = rascunho?.observacao ?? '';
     if (rascunho != null) CartSession.instance.anexar(rascunho);
     _carregarSituacao(rascunho?.codparc);
   }
@@ -168,6 +191,7 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
     EnderecoEntrega? endereco,
     PedidoPrincipal? principal,
     bool? aguardaComplemento,
+    String? observacao,
     List<DraftItem>? itens,
 
     /// Deixa de ser complemento (troca de cliente, X no campo).
@@ -215,6 +239,7 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
       aguardaComplemento: principal != null
           ? false
           : (aguardaComplemento ?? r.aguardaComplemento),
+      observacao: observacao ?? r.observacao,
       // Toda edição sobe a revisão: é o que diz à API que o rascunho mudou.
       // Sem isso, um envio que gravou e falhou no confirmar deixava a troca
       // de pagamento/frete/transportadora presa no pedido antigo — a API via
@@ -607,6 +632,9 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
         codcontatoEntrega: r.codcontatoEntrega,
         nunotaPrincipal: r.nunotaPrincipal,
         aguardaComplemento: r.aguardaComplemento,
+        // O texto da caixa manda: a última letra pode não ter sido gravada
+        // ainda no rascunho (a gravação espera uma pausa na digitação).
+        observacao: _observacao.text,
         uuid: r.uuid,
         revisao: r.revisao,
         itens: r.itens
@@ -967,6 +995,22 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
                         onPressed: () =>
                             _alterar(_com(transportadoraDoCadastro: true)),
                       ),
+              ),
+            ),
+            _Campo(
+              rotulo: 'Observação do pedido (opcional)',
+              child: TextField(
+                controller: _observacao,
+                onChanged: _observacaoMudou,
+                minLines: 2,
+                maxLines: 5,
+                maxLength: 3900,
+                textCapitalization: TextCapitalization.sentences,
+                style: _estilo(14),
+                decoration: _decoracao(
+                  hint: 'Ex.: cliente retira, entregar a partir das 14h, '
+                      'A/C do comprador...',
+                ).copyWith(counterText: ''),
               ),
             ),
           ],

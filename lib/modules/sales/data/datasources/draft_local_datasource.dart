@@ -42,6 +42,9 @@ class DraftOrder {
   /// Marca no pedido que ainda vem complemento (para a logística).
   final bool aguardaComplemento;
 
+  /// Observação livre do pedido (TGFCAB.AD_OBSPED, até 3900 caracteres).
+  final String? observacao;
+
   /// Sobe a cada envio: é o que autoriza a API a refazer o pedido no ERP em
   /// vez de devolver o que já existe.
   final int revisao;
@@ -67,6 +70,7 @@ class DraftOrder {
     this.cidadeEntrega,
     this.nunotaPrincipal,
     this.aguardaComplemento = false,
+    this.observacao,
     this.revisao = 0,
     required this.atualizadoEm,
     this.itens = const [],
@@ -193,7 +197,7 @@ bool descontoPassaDoLimite(double desconto, double? limite) =>
 /// Onde os rascunhos ficam. Toda edição escreve aqui na hora: é banco local,
 /// custa milissegundos, e é o que faz a tela responder sem rede.
 class DraftLocalDatasource {
-  static const _versao = 8;
+  static const _versao = 9;
   static const _arquivo = 'pedidos.db';
 
   Database? _db;
@@ -238,6 +242,7 @@ class DraftLocalDatasource {
             cidade_entrega     TEXT,
             nunota_principal   INTEGER,
             aguarda_complemento INTEGER NOT NULL DEFAULT 0,
+            observacao    TEXT,
             revisao       INTEGER NOT NULL DEFAULT 0,
             atualizado_em TEXT NOT NULL
           )
@@ -303,6 +308,9 @@ class DraftLocalDatasource {
           await db.execute(
               'ALTER TABLE rascunho_itens ADD COLUMN preco_ajustado REAL');
         }
+        if (anterior < 9) {
+          await db.execute('ALTER TABLE rascunhos ADD COLUMN observacao TEXT');
+        }
       },
     );
   }
@@ -311,10 +319,14 @@ class DraftLocalDatasource {
     required int codemp,
     required int codvend,
     List<DraftItem> itens = const [],
+    int? codparc,
+    String? nomeparc,
   }) async {
     final db = await _banco;
     final rascunho = DraftOrder(
       uuid: _novoUuid(),
+      codparc: codparc,
+      nomeparc: nomeparc,
       codemp: codemp,
       codvend: codvend,
       atualizadoEm: DateTime.now(),
@@ -327,6 +339,28 @@ class DraftLocalDatasource {
     }
 
     return rascunho;
+  }
+
+  /// Pedido do cliente depois do check-in: o rascunho aberto mais recente
+  /// dele, ou um novo já com o cliente escolhido — o vendedor chega ao
+  /// cliente e já está no pedido dele, sem procurar de novo.
+  Future<DraftOrder> doCliente({
+    required int codparc,
+    required String nomeparc,
+    required int codemp,
+    required int codvend,
+  }) async {
+    final abertos = await listar();
+    for (final r in abertos) {
+      if (r.codparc == codparc) return r;
+    }
+
+    return criar(
+      codemp: codemp,
+      codvend: codvend,
+      codparc: codparc,
+      nomeparc: nomeparc,
+    );
   }
 
   Future<List<DraftOrder>> listar() async {
@@ -415,6 +449,7 @@ class DraftLocalDatasource {
         'cidade_entrega': r.cidadeEntrega,
         'nunota_principal': r.nunotaPrincipal,
         'aguarda_complemento': r.aguardaComplemento ? 1 : 0,
+        'observacao': r.observacao,
         'revisao': r.revisao,
         'atualizado_em': DateTime.now().toIso8601String(),
       };
@@ -451,6 +486,7 @@ class DraftLocalDatasource {
         cidadeEntrega: l['cidade_entrega'] as String?,
         nunotaPrincipal: l['nunota_principal'] as int?,
         aguardaComplemento: l['aguarda_complemento'] == 1,
+        observacao: l['observacao'] as String?,
         revisao: (l['revisao'] as int?) ?? 0,
         atualizadoEm:
             DateTime.tryParse(l['atualizado_em'] as String? ?? '') ??
