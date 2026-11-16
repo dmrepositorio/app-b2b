@@ -5,6 +5,7 @@ import 'package:app_jspecas/core/presentation/widgets/so_chrome_scaffold.dart';
 import 'package:app_jspecas/core/ui/social_ui.dart';
 import 'package:app_jspecas/modules/menu/presentation/bloc/menu_cubit.dart';
 import 'package:app_jspecas/modules/user/presentation/widgets/account_exclusion_form.dart';
+import 'package:app_jspecas/modules/user/presentation/widgets/perfil_acesso.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:gap/gap.dart';
@@ -40,6 +41,8 @@ class ProfilePage extends StatelessWidget {
 
   Widget _form(BuildContext context) {
     final menuCubit = context.read<MenuCubit>();
+    // Vendedor troca e-mail e senha (do ERP) aqui; os dados só se leem.
+    final vendedor = menuCubit.user?.profile?.isB2B == false;
     return SoCard(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -67,11 +70,13 @@ class ProfilePage extends StatelessWidget {
           const Gap(16),
           TextFormField(
             initialValue: menuCubit.user?.name ?? 'Não informado',
+            readOnly: true,
             decoration: soInputDecoration(label: 'Nome'),
           ),
           const Gap(16),
           TextFormField(
             initialValue: menuCubit.user?.fullName ?? 'Não informado',
+            readOnly: true,
             decoration: soInputDecoration(label: 'Nome Completo'),
           ),
           const Gap(16),
@@ -81,25 +86,34 @@ class ProfilePage extends StatelessWidget {
                 child: TextFormField(
                   initialValue:
                       menuCubit.user?.id.toString() ?? 'Não informado',
+                  readOnly: true,
                   decoration: soInputDecoration(label: 'Código'),
                 ),
               ),
-              const Gap(16),
-              Expanded(
-                flex: 3,
-                child: TextFormField(
-                  initialValue: menuCubit.user?.email ?? 'Não informado',
-                  decoration: soInputDecoration(label: 'E-mail'),
+              if (!vendedor) ...[
+                const Gap(16),
+                Expanded(
+                  flex: 3,
+                  child: TextFormField(
+                    initialValue: menuCubit.user?.email ?? 'Não informado',
+                    readOnly: true,
+                    decoration: soInputDecoration(label: 'E-mail'),
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
           const Gap(16),
           TextFormField(
             initialValue:
                 '${menuCubit.user?.company?.id} - ${menuCubit.user?.company?.shortName}',
+            readOnly: true,
             decoration: soInputDecoration(label: 'Empresa'),
           ),
+          if (vendedor) ...[
+            const Gap(24),
+            PerfilAcesso(emailAtual: menuCubit.user?.email),
+          ],
           const Gap(16),
           Align(
             alignment: MaterialTheme.isCompactScreen(context)
