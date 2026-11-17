@@ -163,8 +163,8 @@ class _CheckinSheetState extends State<CheckinSheet> {
             const Gap(12),
             TextField(
               controller: _justificativa,
-              maxLines: 2,
-              maxLength: 255,
+              maxLines: 4,
+              maxLength: 500,
               textCapitalization: TextCapitalization.sentences,
               decoration: soInputDecoration(
                 label: 'Motivo',
