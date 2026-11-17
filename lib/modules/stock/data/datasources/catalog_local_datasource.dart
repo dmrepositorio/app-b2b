@@ -322,10 +322,14 @@ class CatalogLocalDatasource {
     final db = await _banco;
     final limpo = termo?.trim().toUpperCase() ?? '';
 
+    // O código (#38131) não entra em `busca`; sem o OR, buscar pelo código
+    // não achava nada no aparelho.
     return db.query(
       'clientes',
-      where: limpo.isEmpty ? null : 'busca LIKE ?',
-      whereArgs: limpo.isEmpty ? null : ['%$limpo%'],
+      where: limpo.isEmpty
+          ? null
+          : 'busca LIKE ? OR CAST(codparc AS TEXT) = ?',
+      whereArgs: limpo.isEmpty ? null : ['%$limpo%', limpo],
       orderBy: 'nome',
       limit: 100,
     );

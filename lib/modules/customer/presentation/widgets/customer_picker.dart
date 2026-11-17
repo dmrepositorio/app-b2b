@@ -107,7 +107,21 @@ class _CustomerPickerState extends State<CustomerPicker> {
 
     try {
       if (await _temCarteiraLocal()) {
-        await _daCarteiraLocal(termoLocal, busca);
+        final achou = await _daCarteiraLocal(termoLocal, busca);
+        if (achou || termoLocal.isEmpty) return;
+
+        // A carteira baixada vem com no máximo 5.000 clientes, e o promotor
+        // vê todos (38 mil): o que ficou de fora só a API acha. Sem rede,
+        // fica o "Nenhum cliente encontrado" do aparelho.
+        try {
+          final daApi = await fetch();
+          if (!_ehAAtual(busca) || daApi.isEmpty) return;
+          setState(() {
+            _doAparelho = false;
+            _customers = daApi;
+            _message = null;
+          });
+        } catch (_) {}
         return;
       }
 
@@ -148,12 +162,13 @@ class _CustomerPickerState extends State<CustomerPicker> {
     }
   }
 
-  Future<void> _daCarteiraLocal(String termo, int busca) async {
+  /// Verdadeiro quando achou algum cliente no aparelho.
+  Future<bool> _daCarteiraLocal(String termo, int busca) async {
     final linhas = await CatalogLocalDatasource().clientes(
       termo: termo.isEmpty ? null : termo,
     );
 
-    if (!_ehAAtual(busca)) return;
+    if (!_ehAAtual(busca)) return true;
     setState(() {
       _doAparelho = linhas.isNotEmpty;
       _customers = linhas
@@ -165,6 +180,8 @@ class _CustomerPickerState extends State<CustomerPicker> {
           .toList();
       _message = _customers.isEmpty ? 'Nenhum cliente encontrado.' : null;
     });
+
+    return linhas.isNotEmpty;
   }
 
   @override
