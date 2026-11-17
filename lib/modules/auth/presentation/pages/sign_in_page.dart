@@ -43,6 +43,9 @@ class _SignInPageState extends State<SignInPage> {
           listener: (context, state) {
             if (state is SignInError) {
               WidgetsBinding.instance.addPostFrameCallback((_) async {
+                // A tela pode ter saído antes do quadro seguinte (login
+                // trocou de rota); sem isso o Navigator.of quebrava.
+                if (!mounted || !context.mounted) return;
                 await context.showFlash<bool>(
                   duration: const Duration(seconds: 8),
                   builder: (context, controller) => _topFlash(
@@ -57,6 +60,9 @@ class _SignInPageState extends State<SignInPage> {
 
             if (state is SignInVerification) {
               WidgetsBinding.instance.addPostFrameCallback((_) async {
+                // A tela pode ter saído antes do quadro seguinte (login
+                // trocou de rota); sem isso o Navigator.of quebrava.
+                if (!mounted || !context.mounted) return;
                 await context.showFlash<bool>(
                   duration: const Duration(seconds: 8),
                   builder: (context, controller) => _topFlash(
