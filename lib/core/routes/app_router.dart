@@ -29,7 +29,6 @@ import 'package:jslabs_theme/themes/theme.dart';
 import 'package:app_jspecas/core/utils/helpers.dart';
 import 'package:app_jspecas/modules/auth/presentation/bloc/sign_in_cubit.dart';
 import 'package:app_jspecas/modules/auth/presentation/pages/sign_in_page.dart';
-import 'package:app_jspecas/modules/customer/presentation/pages/customer_creation_page.dart';
 import 'package:app_jspecas/modules/home/presentation/pages/home_page.dart';
 import 'package:app_jspecas/modules/menu/presentation/pages/menu_page.dart';
 import 'package:app_jspecas/modules/order/domain/entities/active_order.dart';
@@ -445,16 +444,11 @@ class AppRouter {
           parentNavigatorKey: rootNavigatorKey,
           name: AppRoutes.customerCreation.name,
           path: AppRoutes.customerCreation.path,
-          pageBuilder: (context, state) {
-            final fromHome =
-                state.extra != null && (state.extra as Map)['fromHome'] == true;
-
-            return SlideInRoute(
-              child: CustomerCreationPage(
-                fromHome: fromHome,
-              ),
-            );
-          },
+          // Era a tela antiga de cadastro, que chama /address, /seller e
+          // /company da API antiga — a nova não tem, e o cadastro dava erro.
+          pageBuilder: (context, state) => SlideInRoute(
+            child: const CustomerFormPage(),
+          ),
         ),
         GoRoute(
           parentNavigatorKey: rootNavigatorKey,
@@ -1240,7 +1234,7 @@ class AppRouter {
                   name: AppRoutes.customerCreation.name,
                   path: AppRoutes.customerCreation.webPath,
                   pageBuilder: (context, state) => SlideInRoute(
-                    child: const CustomerCreationPage(),
+                    child: const CustomerFormPage(),
                   ),
                 ),
                 GoRoute(
