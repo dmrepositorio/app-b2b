@@ -5,6 +5,7 @@ import 'package:app_jspecas/core/presentation/widgets/so_chrome_scaffold.dart';
 import 'package:app_jspecas/core/ui/social_ui.dart';
 import 'package:app_jspecas/modules/menu/presentation/bloc/menu_cubit.dart';
 import 'package:app_jspecas/modules/user/presentation/widgets/account_exclusion_form.dart';
+import 'package:app_jspecas/modules/user/presentation/widgets/atualizar_carga.dart';
 import 'package:app_jspecas/modules/user/presentation/widgets/perfil_acesso.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -113,6 +114,11 @@ class ProfilePage extends StatelessWidget {
           if (vendedor) ...[
             const Gap(24),
             PerfilAcesso(emailAtual: menuCubit.user?.email),
+            const Gap(24),
+            AtualizarCarga(
+              codemp: menuCubit.user?.company?.id.toInt() ?? 1,
+              codvend: menuCubit.user?.sellerId?.toInt(),
+            ),
           ],
           const Gap(16),
           Align(
