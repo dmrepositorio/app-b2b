@@ -322,7 +322,8 @@ class RestClientImpl implements RestClient {
         throw ServerException(
           statusCode: e.response?.statusCode ?? 0,
           title: 'Erro de conexão',
-          message: e.message ?? 'Erro desconhecido',
+          message: e.message ??
+              'A conexão caiu antes do envio terminar. Tente de novo.',
         );
       }
 

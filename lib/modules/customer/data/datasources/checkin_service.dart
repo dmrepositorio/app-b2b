@@ -1,5 +1,6 @@
 // Package imports:
 import 'package:dio/dio.dart';
+import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -157,6 +158,29 @@ class CheckinService {
 
   Future<MultipartFile> _multipart(XFile foto) async {
     final png = foto.path.toLowerCase().endsWith('.png');
+
+    // A foto da câmera vem com 4–10 MB e, com sinal fraco na rua, a conexão
+    // caía no meio do envio ("Request aborted" na API). Reduzida a ~1600 px
+    // fica com poucas centenas de KB. `keepExif` preserva a data e o GPS que
+    // a API confere. Se a compressão falhar, segue a original, como antes.
+    if (!png) {
+      try {
+        final menor = await FlutterImageCompress.compressWithFile(
+          foto.path,
+          minWidth: 1600,
+          minHeight: 1600,
+          quality: 80,
+          keepExif: true,
+        );
+        if (menor != null && menor.isNotEmpty) {
+          return MultipartFile.fromBytes(
+            menor,
+            filename: foto.name,
+            contentType: DioMediaType('image', 'jpeg'),
+          );
+        }
+      } catch (_) {}
+    }
 
     return MultipartFile.fromFile(
       foto.path,
