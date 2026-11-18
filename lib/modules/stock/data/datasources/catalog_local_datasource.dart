@@ -429,6 +429,11 @@ class CatalogLocalDatasource {
 
     final where = <String>[];
     final args = <Object?>[];
+    // Nível de relevância (ver o servidor): 0 = descrição começa com a 1ª
+    // palavra e tem todas; 1 = descrição tem todas; 2 = só marca/referência.
+    // Sem isso "chicote" listava antes as ABRAÇADEIRAs da marca TC CHICOTES.
+    String? nivel;
+    final nivelArgs = <Object?>[];
 
     if (limpo.isNotEmpty) {
       if (RegExp(r'^\d+$').hasMatch(limpo)) {
@@ -443,6 +448,14 @@ class CatalogLocalDatasource {
             .where((w) => w.isNotEmpty && !_conectivos.contains(w))
             .toList();
         final termos = palavras.isEmpty ? [_semAcento(limpo)] : palavras;
+        const desc = "UPPER(IFNULL(descrprod, ''))";
+        final todas = termos.map((_) => '$desc LIKE ?').join(' AND ');
+        nivel = 'CASE WHEN $desc LIKE ? AND $todas THEN 0 '
+            'WHEN $todas THEN 1 ELSE 2 END';
+        nivelArgs
+          ..add('${termos.first}%')
+          ..addAll(termos.map((w) => '%$w%'))
+          ..addAll(termos.map((w) => '%$w%'));
         for (final w in termos) {
           // Código vem sem pontuação na carga: "0003320.40" tem que achar
           // "000332040".
@@ -477,8 +490,23 @@ class CatalogLocalDatasource {
       if (porDescricao) {
         const ultima =
             "(SELECT IFNULL(descrprod, '') FROM produtos WHERE codprod = ?)";
-        where.add("(IFNULL(descrprod, '') > $ultima "
-            "OR (IFNULL(descrprod, '') = $ultima AND codprod > ?))");
+        const depoisNaDescricao = "(IFNULL(descrprod, '') > $ultima "
+            "OR (IFNULL(descrprod, '') = $ultima AND codprod > ?))";
+        if (nivel != null) {
+          final ultimoNivel =
+              '(SELECT $nivel FROM produtos WHERE codprod = ?)';
+          where.add('($nivel > $ultimoNivel OR '
+              '($nivel = $ultimoNivel AND $depoisNaDescricao))');
+          args
+            ..addAll(nivelArgs)
+            ..addAll(nivelArgs)
+            ..add(depoisDe)
+            ..addAll(nivelArgs)
+            ..addAll(nivelArgs)
+            ..add(depoisDe);
+        } else {
+          where.add(depoisNaDescricao);
+        }
         args..add(depoisDe)..add(depoisDe)..add(depoisDe);
       } else {
         where.add('codprod > ?');
@@ -486,12 +514,14 @@ class CatalogLocalDatasource {
       }
     }
 
-    final linhas = await db.query(
-      'produtos',
-      where: where.isEmpty ? null : where.join(' AND '),
-      whereArgs: args.isEmpty ? null : args,
-      orderBy: porDescricao ? "IFNULL(descrprod, ''), codprod" : 'codprod',
-      limit: limit,
+    final ordem = porDescricao
+        ? "${nivel != null ? '$nivel, ' : ''}IFNULL(descrprod, ''), codprod"
+        : 'codprod';
+    final linhas = await db.rawQuery(
+      'SELECT * FROM produtos'
+      '${where.isEmpty ? '' : ' WHERE ${where.join(' AND ')}'}'
+      ' ORDER BY $ordem LIMIT ?',
+      [...args, if (nivel != null) ...nivelArgs, limit],
     );
 
     if (linhas.isEmpty) return [];
