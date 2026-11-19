@@ -152,6 +152,8 @@ class CustomerB2bDatasource {
     String? postalCode,
     String? addressNumber,
     String? complement,
+    double? latitude,
+    double? longitude,
   }) async {
     final response = await restClient.put(
       '/customers/$codparc',
@@ -164,6 +166,10 @@ class CustomerB2bDatasource {
           'postal_code': postalCode.replaceAll(RegExp(r'\D'), ''),
         if (addressNumber != null) 'address_number': addressNumber,
         if (complement != null) 'complement': complement,
+        if (latitude != null && longitude != null) ...{
+          'latitude': latitude,
+          'longitude': longitude,
+        },
       },
     );
 

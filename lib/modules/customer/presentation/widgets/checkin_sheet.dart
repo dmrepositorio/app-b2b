@@ -12,6 +12,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:app_jspecas/core/config/dependecy_injection.dart';
 import 'package:app_jspecas/core/data/datasources/rest_client.dart';
 import 'package:app_jspecas/modules/customer/data/datasources/checkin_service.dart';
+import 'package:app_jspecas/modules/customer/data/datasources/customer_b2b_datasource.dart';
+import 'package:app_jspecas/modules/customer/presentation/pages/customer_form_page.dart';
 import 'package:app_jspecas/core/ui/social_ui.dart';
 
 /// Registrar a visita: lê o GPS, abre a câmera para a fachada e manda as duas
@@ -59,6 +61,7 @@ class _CheckinSheetState extends State<CheckinSheet> {
   final _justificativa = TextEditingController();
 
   bool _enviando = false;
+  bool _corrigindo = false;
   String? _erro;
 
   /// Ligado quando o GPS não bateu com o endereço. Só então o campo de motivo
@@ -118,6 +121,64 @@ class _CheckinSheetState extends State<CheckinSheet> {
       );
   }
 
+  /// GPS fora do raio quase sempre é endereço errado no ERP. O vendedor está
+  /// na frente do cliente: corrige o endereço, o GPS de agora vai junto para
+  /// o cadastro, e o check-in é refeito na hora com a mesma foto.
+  Future<void> _corrigirEndereco() async {
+    setState(() {
+      _corrigindo = true;
+      _erro = null;
+    });
+
+    final servico = CheckinService(restClient: getIt<RestClient>());
+    final posicao = await servico.posicaoAtual();
+
+    if (!mounted) return;
+    if (posicao == null) {
+      setState(() {
+        _corrigindo = false;
+        _erro = 'Ligue o GPS e permita o acesso à localização para corrigir '
+            'o endereço.';
+      });
+      return;
+    }
+
+    B2bCustomer cliente;
+    try {
+      cliente = await CustomerB2bDatasource(restClient: getIt<RestClient>())
+          .byId(widget.codparc);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _corrigindo = false;
+        _erro = 'Não foi possível abrir o cadastro do cliente. Confira a '
+            'internet e tente de novo.';
+      });
+      return;
+    }
+
+    if (!mounted) return;
+    final salvo = await Navigator.of(context).push<B2bCustomer>(
+      MaterialPageRoute(
+        builder: (_) => CustomerFormPage(
+          customer: cliente,
+          coordenadas: (
+            latitude: posicao.latitude,
+            longitude: posicao.longitude,
+          ),
+        ),
+      ),
+    );
+
+    if (!mounted) return;
+    setState(() => _corrigindo = false);
+    if (salvo == null) return;
+
+    // Endereço e coordenada novos no ERP: tenta de novo sem justificativa.
+    setState(() => _pedirJustificativa = false);
+    await _registrar();
+  }
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
@@ -161,6 +222,21 @@ class _CheckinSheetState extends State<CheckinSheet> {
           ],
           if (_pedirJustificativa) ...[
             const Gap(12),
+            Text(
+              'Endereço do cliente errado no cadastro?',
+              style: textTheme.bodySmall,
+            ),
+            const Gap(8),
+            SoButton(
+              label: 'Corrigir endereço',
+              icon: Icons.edit_location_alt_outlined,
+              variant: SoButtonVariant.outline,
+              loading: _corrigindo,
+              onPressed: _enviando || _corrigindo ? null : _corrigirEndereco,
+            ),
+            const Gap(16),
+            Text('Ou justifique a visita:', style: textTheme.bodySmall),
+            const Gap(8),
             TextField(
               controller: _justificativa,
               maxLines: 4,
@@ -193,7 +269,7 @@ class _CheckinSheetState extends State<CheckinSheet> {
   }
 
   bool get _podeRegistrar {
-    if (_enviando) return false;
+    if (_enviando || _corrigindo) return false;
     // Com justificativa pedida, o botão só libera com o motivo escrito —
     // senão o vendedor tocaria de novo e levaria a mesma recusa.
     return !_pedirJustificativa || _justificativa.text.trim().isNotEmpty;

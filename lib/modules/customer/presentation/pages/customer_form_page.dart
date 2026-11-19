@@ -24,12 +24,17 @@ class CustomerFormPage extends StatefulWidget {
   final String? initialName;
   final String? initialPhone;
 
+  /// GPS do vendedor na frente do cliente. Vem do "Corrigir endereço" do
+  /// check-in e é gravado no cadastro junto com o endereço.
+  final ({double latitude, double longitude})? coordenadas;
+
   const CustomerFormPage({
     super.key,
     this.sellerId,
     this.customer,
     this.initialName,
     this.initialPhone,
+    this.coordenadas,
   });
 
   @override
@@ -158,11 +163,15 @@ class _CustomerFormPageState extends State<CustomerFormPage> {
               codparc: widget.customer!.codparc,
               name: _name.text.trim(),
               corporateName: _corporateName.text.trim(),
-              email: _email.text.trim(),
+              // Vazio não vai: a API valida o formato e recusaria '' — o que
+              // travava a edição de cliente sem e-mail no ERP.
+              email: _email.text.trim().isEmpty ? null : _email.text.trim(),
               phone: _phone.text,
               postalCode: cepChanged ? _cep.text : null,
               addressNumber: _number.text.trim(),
               complement: _complement.text.trim(),
+              latitude: widget.coordenadas?.latitude,
+              longitude: widget.coordenadas?.longitude,
             )
           : await _datasource.create(
               name: _name.text.trim(),
@@ -227,6 +236,14 @@ class _CustomerFormPageState extends State<CustomerFormPage> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
           children: [
+            if (widget.coordenadas != null) ...[
+              Text(
+                'Corrija o endereço e salve. A localização do seu GPS também '
+                'será gravada no cadastro do cliente.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const Gap(16),
+            ],
             SegmentedButton<String>(
               segments: const [
                 ButtonSegment(value: 'J', label: Text('Jurídica')),

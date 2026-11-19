@@ -65,7 +65,7 @@ class CheckinService {
   }) async {
     // GPS antes da câmera de propósito: descobrir que o GPS está desligado
     // depois de fotografar a fachada seria trabalho jogado fora.
-    final posicao = await _posicaoAtual();
+    final posicao = await posicaoAtual();
 
     if (posicao == null) {
       return const CheckinResultado(
@@ -217,7 +217,8 @@ class CheckinService {
     await local.substituirSincronizados(checkins);
   }
 
-  Future<Position?> _posicaoAtual() async {
+  /// Pública para o "Corrigir endereço" gravar o mesmo GPS no cadastro.
+  Future<Position?> posicaoAtual() async {
     if (!await Geolocator.isLocationServiceEnabled()) return null;
 
     var permissao = await Geolocator.checkPermission();
