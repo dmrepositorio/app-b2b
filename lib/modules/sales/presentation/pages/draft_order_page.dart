@@ -605,6 +605,7 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
     if (confirmou != true) return;
 
     await _local.remover(widget.uuid);
+    CartSession.instance.soltar(widget.uuid);
     if (mounted) Navigator.of(context).pop(true);
   }
 
@@ -657,6 +658,7 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
       // Só apaga o local depois de confirmado: se algo falhar no meio, o
       // rascunho continua no aparelho e o vendedor tenta de novo.
       await _local.remover(r.uuid);
+      CartSession.instance.soltar(r.uuid);
 
       if (!mounted) return;
       await _mostrarResultado(pedido);

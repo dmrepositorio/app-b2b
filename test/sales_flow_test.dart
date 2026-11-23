@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:app_jspecas/core/config/dependecy_injection.dart';
 import 'package:app_jspecas/core/data/datasources/rest_client.dart';
+import 'package:app_jspecas/modules/sales/data/datasources/draft_local_datasource.dart';
 import 'package:app_jspecas/modules/sales/data/datasources/sales_datasource.dart';
 import 'package:app_jspecas/modules/sales/presentation/pages/new_sale_page.dart';
 import 'package:app_jspecas/modules/sales/presentation/pages/sale_parts_page.dart';
@@ -42,6 +43,15 @@ Map<String, dynamic> partJson({
             },
           ],
     };
+
+/// Rascunhos em memória: o SQLite não existe no teste.
+class _RascunhosFake extends DraftLocalDatasource {
+  final List<DraftOrder> lista;
+  _RascunhosFake(this.lista);
+
+  @override
+  Future<List<DraftOrder>> listar() async => lista;
+}
 
 void main() {
   tearDown(() {
@@ -122,6 +132,59 @@ void main() {
       expect(find.text('AUTOMATICO MOTOR PARTIDA BOSCH'), findsOneWidget);
       expect(find.textContaining('2 × cód. 142469'), findsOneWidget);
       expect(find.text('Total do pedido'), findsOneWidget);
+    });
+
+    testWidgets('rascunho salvo no aparelho aparece na lista', (tester) async {
+      register(FakeRestClient(getResponses: {'/orders': []}));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SalesOrdersPage(
+            sellerId: 49,
+            local: _RascunhosFake([
+              DraftOrder(
+                uuid: 'salvo',
+                codparc: 23639,
+                nomeparc: 'AUTO ELETRICA POPULAR',
+                codemp: 1,
+                codvend: 49,
+                atualizadoEm: DateTime(2026, 11, 23),
+                itens: const [
+                  DraftItem(
+                    codprod: 3981,
+                    descricao: 'BICO INJETOR',
+                    quantidade: 2,
+                    valorUnitario: 50,
+                  ),
+                ],
+              ),
+              // Vazio (Nova venda sem nada montado) e de outro vendedor: fora.
+              DraftOrder(
+                uuid: 'vazio',
+                codemp: 1,
+                codvend: 49,
+                atualizadoEm: DateTime(2026, 11, 23),
+              ),
+              DraftOrder(
+                uuid: 'outro',
+                codparc: 1,
+                nomeparc: 'DE OUTRO VENDEDOR',
+                codemp: 1,
+                codvend: 50,
+                atualizadoEm: DateTime(2026, 11, 23),
+              ),
+            ]),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('AUTO ELETRICA POPULAR'), findsOneWidget);
+      expect(find.text('Rascunho'), findsOneWidget);
+      expect(find.textContaining('100,00'), findsOneWidget);
+      expect(find.text('Sem cliente'), findsNothing);
+      expect(find.text('DE OUTRO VENDEDOR'), findsNothing);
+      expect(find.text('Nenhum pedido ainda.'), findsNothing);
     });
 
     testWidgets('sem pedidos mostra mensagem', (tester) async {

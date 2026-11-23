@@ -98,6 +98,14 @@ class CartSession {
     tick.value++;
   }
 
+  /// O rascunho foi enviado ou descartado: o carrinho não pode continuar
+  /// nele, senão o próximo produto o regravaria no aparelho.
+  void soltar(String uuid) {
+    if (_atual?.uuid != uuid) return;
+    _atual = null;
+    tick.value++;
+  }
+
   Future<void> recarregar() async {
     if (_atual == null) return;
     _atual = await _local.porUuid(_atual!.uuid);

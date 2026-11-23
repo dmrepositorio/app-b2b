@@ -13,7 +13,9 @@ import 'package:app_jspecas/core/routes/so_route_chrome.dart';
 import 'package:app_jspecas/core/ui/social_ui.dart';
 import 'package:app_jspecas/core/utils/helpers.dart';
 import 'package:app_jspecas/modules/menu/presentation/bloc/menu_cubit.dart';
+import 'package:app_jspecas/modules/sales/data/datasources/draft_local_datasource.dart';
 import 'package:app_jspecas/modules/sales/data/datasources/sales_datasource.dart';
+import 'package:app_jspecas/modules/sales/presentation/pages/draft_order_page.dart';
 import 'package:app_jspecas/modules/sales/presentation/pages/new_sale_page.dart';
 import 'package:app_jspecas/modules/sales/presentation/pages/sale_detail_page.dart';
 
@@ -34,12 +36,16 @@ class SalesOrdersPage extends StatefulWidget {
   /// Dispara recarga da lista quando o shell cria um pedido.
   final ValueListenable<int>? reloadSignal;
 
+  /// Rascunhos do aparelho. Explícito só nos testes.
+  final DraftLocalDatasource? local;
+
   const SalesOrdersPage({
     super.key,
     this.sellerId,
     this.customerId,
     this.embeddedInSellerShell = false,
     this.reloadSignal,
+    this.local,
   });
 
   @override
@@ -48,6 +54,10 @@ class SalesOrdersPage extends StatefulWidget {
 
 class _SalesOrdersPageState extends State<SalesOrdersPage> {
   List<SalesOrder>? _pedidos;
+
+  /// Rascunhos guardados no aparelho, que o ERP ainda não conhece. Sem eles
+  /// aqui, o "Salvar" fechava a tela e o pedido parecia ter sumido.
+  List<DraftOrder> _rascunhos = [];
   String? _erro;
 
   @override
@@ -79,6 +89,7 @@ class _SalesOrdersPageState extends State<SalesOrdersPage> {
 
   Future<void> _carregar() async {
     setState(() => _erro = null);
+    _carregarRascunhos();
 
     if (!getIt.isRegistered<RestClient>()) {
       if (mounted) {
@@ -113,6 +124,35 @@ class _SalesOrdersPageState extends State<SalesOrdersPage> {
       if (!mounted) return;
       setState(() => _erro = 'Não foi possível carregar os pedidos.');
     }
+  }
+
+  /// Só os do vendedor logado e com algo montado: "Nova venda" cria um
+  /// rascunho vazio a cada toque, e listar esses seria só ruído.
+  Future<void> _carregarRascunhos() async {
+    final sellerId = _sellerId;
+    if (widget.customerId != null || sellerId == null) return;
+
+    List<DraftOrder> rascunhos;
+    try {
+      rascunhos = await (widget.local ?? DraftLocalDatasource()).listar();
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _rascunhos = rascunhos
+          .where((r) =>
+              r.codvend == sellerId &&
+              (r.codparc != null || r.itens.isNotEmpty))
+          .toList();
+    });
+  }
+
+  Future<void> _abrirRascunho(DraftOrder r) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => DraftOrderPage(uuid: r.uuid)),
+    );
+    if (mounted) await _carregar();
   }
 
   Future<void> _novaVenda() async {
@@ -163,9 +203,11 @@ class _SalesOrdersPageState extends State<SalesOrdersPage> {
     if (_pedidos == null) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (_pedidos!.isEmpty) {
+    if (_pedidos!.isEmpty && _rascunhos.isEmpty) {
       return const _Aviso(texto: 'Nenhum pedido ainda.');
     }
+
+    final rascunhos = _rascunhos;
 
     return ListView.separated(
       padding: EdgeInsets.fromLTRB(
@@ -178,19 +220,28 @@ class _SalesOrdersPageState extends State<SalesOrdersPage> {
                 hasFab: _temFab,
               ),
       ),
-      itemCount: _pedidos!.length,
+      itemCount: rascunhos.length + _pedidos!.length,
       separatorBuilder: (_, __) => const Gap(10),
-      itemBuilder: (_, i) => SoAppear(
-        index: i < 8 ? i : 8,
-        child: _PedidoCard(
-          pedido: _pedidos![i],
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => SaleDetailPage(nunota: _pedidos![i].nunota),
+      itemBuilder: (_, i) {
+        if (i < rascunhos.length) {
+          return _RascunhoCard(
+            rascunho: rascunhos[i],
+            onTap: () => _abrirRascunho(rascunhos[i]),
+          );
+        }
+        final pedido = _pedidos![i - rascunhos.length];
+        return SoAppear(
+          index: i < 8 ? i : 8,
+          child: _PedidoCard(
+            pedido: pedido,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => SaleDetailPage(nunota: pedido.nunota),
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -242,6 +293,68 @@ class _PedidoCard extends StatelessWidget {
               ),
               const Gap(8),
               SoBadge(label: pedido.statusDescricao),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Rascunho do aparelho: ainda não foi para o ERP, então não tem número.
+class _RascunhoCard extends StatelessWidget {
+  final DraftOrder rascunho;
+  final VoidCallback onTap;
+
+  const _RascunhoCard({required this.rascunho, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final r = rascunho;
+    final itens = r.itens.length;
+
+    return SoCard(
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  r.nomeparc ??
+                      (r.codparc != null
+                          ? 'Cliente ${r.codparc}'
+                          : 'Sem cliente'),
+                  style: _estilo(15, peso: FontWeight.w700),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const Gap(12),
+              Text(
+                _moeda(r.totalItens),
+                style: _estilo(15, peso: FontWeight.w800, cor: SoColor.primary),
+              ),
+            ],
+          ),
+          const Gap(8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  [
+                    itens == 1 ? '1 item' : '$itens itens',
+                    _dia(r.atualizadoEm),
+                  ].join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _estilo(12, cor: SoColor.muted),
+                ),
+              ),
+              const Gap(8),
+              const SoBadge(label: 'Rascunho'),
             ],
           ),
         ],
