@@ -233,6 +233,7 @@ class CatalogSync {
     int? prod;
     int? locl;
     var feitos = 0;
+    var limpou = false;
 
     while (true) {
       final r = await restClient.get(
@@ -247,6 +248,13 @@ class CatalogSync {
 
       final mapa = r as Map;
       final itens = (mapa['itens'] as List? ?? []).cast<Map<String, dynamic>>();
+
+      // Só limpa o estoque antigo depois que a 1ª página chega: se cair sem
+      // rede antes disso, o vendedor não fica sem o saldo que já tinha.
+      if (!limpou) {
+        await local.limparEstoque();
+        limpou = true;
+      }
 
       if (itens.isNotEmpty) await local.salvarEstoque(itens);
 

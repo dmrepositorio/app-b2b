@@ -227,14 +227,18 @@ class RestClientImpl implements RestClient {
       }
 
       final apiResponse = ApiResponse(
-        status: (formattedResponse?['status'] is String? &&
-                formattedResponse?['status'] == 'exception')
+        status: formattedResponse?['status'] == 'exception'
             ? '500'
-            : formattedResponse?['status'],
+            : (formattedResponse?['status']?.toString() ??
+                '${response.statusCode ?? 500}'),
         data: formattedResponse?['data'],
-        error: _handleError(formattedResponse?['error']),
-        show: formattedResponse?['show'] ?? true,
-        traceId: formattedResponse?['trace_id'],
+        error: formattedResponse?['error'] != null
+            ? _handleError(formattedResponse?['error'])
+            : formattedResponse?['message']?.toString(),
+        show: formattedResponse?['show'] is bool
+            ? formattedResponse['show'] as bool
+            : true,
+        traceId: formattedResponse?['trace_id']?.toString(),
       );
 
       if (response.statusCode != 200 && response.statusCode != 230) {
@@ -344,12 +348,17 @@ class RestClientImpl implements RestClient {
         } catch (_) {}
       }
 
+      final rawStatus = payload['status'] ?? e.response?.statusCode;
       final errorResponse = ApiResponse(
-        status: payload['status'] is String ? 500 : payload['status'],
+        status: rawStatus?.toString() ?? '500',
         data: payload['data'],
-        error: payload['error']?.toString() ??
-            (raw is String ? raw : e.message ?? 'Erro desconhecido'),
-        show: payload['show'] ?? true,
+        error: payload['error'] != null
+            ? _handleError(payload['error'])
+            : payload['message']?.toString() ??
+                (raw is String && raw.isNotEmpty
+                    ? raw
+                    : e.message ?? 'Erro desconhecido'),
+        show: payload['show'] is bool ? payload['show'] as bool : true,
         traceId: payload['trace_id']?.toString(),
       );
 

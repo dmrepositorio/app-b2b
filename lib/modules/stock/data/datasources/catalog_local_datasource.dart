@@ -367,6 +367,13 @@ class CatalogLocalDatasource {
     await db.delete('tabelas_preco');
   }
 
+  /// Limpa apenas o estoque antes de gravar uma nova varredura completa,
+  /// removendo locais antigos/zerados/bloqueados que deixaram de vir da API.
+  Future<void> limparEstoque() async {
+    final db = await _banco;
+    await db.delete('estoque');
+  }
+
   /// Zera tudo, inclusive carteira, pagamentos e a data da última carga —
   /// volta ao estado de quem nunca baixou. É o `limpar` mais a marca de
   /// sincronismo, que a carga precisa manter mas o descarte não.

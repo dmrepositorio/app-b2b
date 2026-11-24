@@ -599,7 +599,7 @@ class CustomerCreatorCubit extends Cubit<CustomerCreatorState> {
 
     log('manualAddress: $manualAddress');
 
-    _addressFormKey.currentState!.validate();
+    _addressFormKey.currentState?.validate();
 
     emit(CustomerCreatorSuccess());
   }
@@ -876,13 +876,9 @@ class CustomerCreatorCubit extends Cubit<CustomerCreatorState> {
     );
 
     result.fold(
-      (failure) {
-        emit(
-          CustomerCreatorError(
-            title: Helpers.mapFailureToTitle(failure),
-            message: Helpers.mapFailureToMessage(failure),
-          ),
-        );
+      (_) {
+        // Pré-carga opcional para o modal de endereço manual; não trava o
+        // formulário se a rota legada não existir na API atual.
       },
       (streetAddressTypes) {
         _streetAddressTypes.clear();
@@ -901,13 +897,9 @@ class CustomerCreatorCubit extends Cubit<CustomerCreatorState> {
     );
 
     result.fold(
-      (failure) {
-        emit(
-          CustomerCreatorError(
-            title: Helpers.mapFailureToTitle(failure),
-            message: Helpers.mapFailureToMessage(failure),
-          ),
-        );
+      (_) {
+        // Pré-carga opcional de UFs; falha aqui não deve disparar erro na
+        // abertura do formulário.
       },
       (federalUnits) {
         _federalUnits.clear();
@@ -1179,20 +1171,19 @@ class CustomerCreatorCubit extends Cubit<CustomerCreatorState> {
   }
 
   bool validateForms() {
-    _documentFormKey.currentState!.validate();
-    _detailsFormKey.currentState!.validate();
+    final docValid = _documentFormKey.currentState?.validate() ?? false;
+    final detailsValid = _detailsFormKey.currentState?.validate() ?? false;
     if (!_iDontKnowPostalCode) {
-      _postalCodeFormKey.currentState!.validate();
-      _addressFormKey.currentState!.validate();
+      // O formulário de CEP fica dentro de um AnimatedCrossFade que só monta
+      // depois que o documento é confirmado; sem o `?`, tocar em salvar
+      // antes disso estourava Null check operator used on a null value.
+      final postalValid = _postalCodeFormKey.currentState?.validate() ?? false;
+      final addressValid = _addressFormKey.currentState?.validate() ?? false;
 
-      return _documentFormKey.currentState!.validate() &&
-          _detailsFormKey.currentState!.validate() &&
-          _postalCodeFormKey.currentState!.validate() &&
-          _addressFormKey.currentState!.validate();
+      return docValid && detailsValid && postalValid && addressValid;
     }
 
-    return _documentFormKey.currentState!.validate() &&
-        _detailsFormKey.currentState!.validate();
+    return docValid && detailsValid;
   }
 
   void clearCustomerAddress() {
