@@ -14,7 +14,9 @@ import 'package:app_jspecas/core/errors/exceptions.dart';
 import 'package:app_jspecas/modules/customer/presentation/widgets/customer_picker.dart';
 import 'package:app_jspecas/modules/sales/data/datasources/cart_session.dart';
 import 'package:app_jspecas/modules/sales/data/datasources/draft_local_datasource.dart';
+import 'package:app_jspecas/modules/sales/data/datasources/orcamento_datasource.dart';
 import 'package:app_jspecas/modules/sales/data/datasources/sales_datasource.dart';
+import 'package:app_jspecas/modules/sales/presentation/orcamento_pdf_helper.dart';
 import 'package:app_jspecas/modules/sales/presentation/pages/pix_page.dart';
 import 'package:app_jspecas/modules/stock/data/datasources/catalog_local_datasource.dart';
 import 'package:app_jspecas/modules/stock/data/datasources/stock_datasource.dart';
@@ -53,6 +55,7 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
   DraftOrder? _rascunho;
   List<Negotiation> _pagamentos = [];
   bool _enviando = false;
+  bool _gerandoOrcamento = false;
   String? _erro;
   String _buscaItem = '';
 
@@ -688,6 +691,76 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
     }
   }
 
+  /// Gera o orçamento no Postgres (API), baixa o PDF e já abre o menu nativo
+  /// de compartilhamento para enviar pelo app escolhido (WhatsApp, e-mail...).
+  /// Mantém o rascunho no aparelho caso o vendedor queira converter em pedido depois.
+  Future<void> _gerarOrcamento() async {
+    final r = _rascunho!;
+    if (r.codparc == null || r.itens.isEmpty) return;
+
+    setState(() {
+      _gerandoOrcamento = true;
+      _erro = null;
+    });
+
+    try {
+      await _local.salvar(r);
+      final orcApi = OrcamentoDatasource(restClient: getIt<RestClient>());
+      final orc = await orcApi.criar(
+        codparc: r.codparc!,
+        codemp: r.codemp,
+        codtipvenda: r.codtipvenda,
+        codparctransp: r.codparctransp,
+        codcontatoEntrega: r.codcontatoEntrega,
+        ciffob: r.ciffob,
+        vlrfrete: r.frete,
+        observacao: _observacao.text,
+        itens: r.itens
+            .map((i) => SaleItem(
+                  codprod: i.codprod,
+                  descricao: i.descricao,
+                  referencia: i.referencia,
+                  quantidade: i.quantidade,
+                  valorUnitario: i.valorUnitario,
+                  codvol: i.codvol,
+                  precoAjustado: i.precoAjustado,
+                ))
+            .toList(),
+      );
+
+      await compartilharOrcamentoPdf(
+        api: orcApi,
+        id: orc.id,
+        clienteNome: orc.nomeExibicao,
+      );
+
+      if (!mounted) return;
+      setState(() => _gerandoOrcamento = false);
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'Orçamento #${orc.id} salvo. Consulte na aba Pedidos > Orçamentos.',
+            ),
+          ),
+        );
+    } on ServerException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _gerandoOrcamento = false;
+        _erro = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _gerandoOrcamento = false;
+        _erro =
+            'Sem conexão para gerar o orçamento. O rascunho continua salvo no aparelho.';
+      });
+    }
+  }
+
   Future<void> _mostrarResultado(SalesOrder pedido) {
     return showDialog<void>(
       context: context,
@@ -814,25 +887,38 @@ class _DraftOrderPageState extends State<DraftOrderPage> {
           Row(
             children: [
               Expanded(
-                flex: 10,
                 child: SoButton(
                   label: 'Salvar',
                   icon: Icons.save_outlined,
                   variant: SoButtonVariant.outline,
-                  onPressed: _enviando ? null : _salvarESair,
+                  onPressed:
+                      _enviando || _gerandoOrcamento ? null : _salvarESair,
                 ),
               ),
               const Gap(10),
               Expanded(
-                flex: 14,
                 child: SoButton(
-                  label: 'Enviar pedido',
-                  icon: Icons.send_outlined,
-                  loading: _enviando,
-                  onPressed: r.podeEnviar && !_enviando ? _enviar : null,
+                  label: 'Orçamento',
+                  icon: Icons.picture_as_pdf_outlined,
+                  variant: SoButtonVariant.outline,
+                  loading: _gerandoOrcamento,
+                  onPressed: r.codparc != null &&
+                          r.itens.isNotEmpty &&
+                          !_enviando &&
+                          !_gerandoOrcamento
+                      ? _gerarOrcamento
+                      : null,
                 ),
               ),
             ],
+          ),
+          const Gap(8),
+          SoButton(
+            label: 'Enviar pedido',
+            icon: Icons.send_outlined,
+            loading: _enviando,
+            onPressed:
+                r.podeEnviar && !_enviando && !_gerandoOrcamento ? _enviar : null,
           ),
         ],
       ),

@@ -1,3 +1,6 @@
+// Dart imports:
+import 'dart:async';
+
 // Flutter imports:
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -9,14 +12,18 @@ import 'package:intl/intl.dart';
 // Project imports:
 import 'package:app_jspecas/core/config/dependecy_injection.dart';
 import 'package:app_jspecas/core/data/datasources/rest_client.dart';
+import 'package:app_jspecas/core/errors/exceptions.dart';
 import 'package:app_jspecas/core/routes/so_route_chrome.dart';
 import 'package:app_jspecas/core/ui/social_ui.dart';
 import 'package:app_jspecas/core/utils/helpers.dart';
 import 'package:app_jspecas/modules/menu/presentation/bloc/menu_cubit.dart';
 import 'package:app_jspecas/modules/sales/data/datasources/draft_local_datasource.dart';
+import 'package:app_jspecas/modules/sales/data/datasources/orcamento_datasource.dart';
 import 'package:app_jspecas/modules/sales/data/datasources/sales_datasource.dart';
+import 'package:app_jspecas/modules/sales/presentation/orcamento_pdf_helper.dart';
 import 'package:app_jspecas/modules/sales/presentation/pages/draft_order_page.dart';
 import 'package:app_jspecas/modules/sales/presentation/pages/new_sale_page.dart';
+import 'package:app_jspecas/modules/sales/presentation/pages/orcamento_detail_page.dart';
 import 'package:app_jspecas/modules/sales/presentation/pages/sale_detail_page.dart';
 
 class SalesOrdersPage extends StatefulWidget {
@@ -60,6 +67,14 @@ class _SalesOrdersPageState extends State<SalesOrdersPage> {
   List<DraftOrder> _rascunhos = [];
   String? _erro;
 
+  /// 0 = Pedidos (rascunhos + ERP), 1 = Orçamentos salvos no Postgres.
+  int _aba = 0;
+  List<OrcamentoResumo>? _orcamentos;
+  String? _erroOrcamentos;
+  int? _compartilhandoOrcamentoId;
+  final _buscaOrcamento = TextEditingController();
+  Timer? _debounceBusca;
+
   @override
   void initState() {
     super.initState();
@@ -68,13 +83,92 @@ class _SalesOrdersPageState extends State<SalesOrdersPage> {
   }
 
   void _onExternalReload() {
-    if (mounted) _carregar();
+    if (!mounted) return;
+    if (_aba == 1) {
+      _carregarOrcamentos();
+    } else {
+      _carregar();
+    }
   }
 
   @override
   void dispose() {
+    _debounceBusca?.cancel();
+    _buscaOrcamento.dispose();
     widget.reloadSignal?.removeListener(_onExternalReload);
     super.dispose();
+  }
+
+  bool get _mostrarAbaOrcamentos => widget.customerId == null;
+
+  Future<void> _carregarOrcamentos() async {
+    setState(() => _erroOrcamentos = null);
+
+    if (!getIt.isRegistered<RestClient>()) {
+      if (mounted) {
+        setState(() => _erroOrcamentos = 'Sessão indisponível.');
+      }
+      return;
+    }
+
+    try {
+      final api = OrcamentoDatasource(restClient: getIt<RestClient>());
+      final lista = await api.listar(busca: _buscaOrcamento.text);
+      if (!mounted) return;
+      setState(() => _orcamentos = lista);
+    } on ServerException catch (e) {
+      if (!mounted) return;
+      setState(() => _erroOrcamentos = e.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _erroOrcamentos = 'Não foi possível carregar os orçamentos.');
+    }
+  }
+
+  Future<void> _compartilharOrcamento(OrcamentoResumo o) async {
+    if (_compartilhandoOrcamentoId != null) return;
+    setState(() => _compartilhandoOrcamentoId = o.id);
+    try {
+      final api = OrcamentoDatasource(restClient: getIt<RestClient>());
+      await compartilharOrcamentoPdf(
+        api: api,
+        id: o.id,
+        clienteNome: o.nomeExibicao,
+      );
+    } on ServerException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            const SnackBar(content: Text('Não foi possível gerar o PDF.')),
+          );
+      }
+    } finally {
+      if (mounted) setState(() => _compartilhandoOrcamentoId = null);
+    }
+  }
+
+  Future<void> _abrirOrcamento(OrcamentoResumo o) async {
+    final mudou = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => OrcamentoDetailPage(id: o.id)),
+    );
+    if (mudou == true && mounted) {
+      await _carregarOrcamentos();
+    }
+  }
+
+  void _trocarAba(int nova) {
+    if (_aba == nova) return;
+    setState(() => _aba = nova);
+    if (nova == 1 && _orcamentos == null) {
+      _carregarOrcamentos();
+    }
   }
 
   /// O rodapé reserva espaço para o FAB; sem esta condição em um só lugar, a
@@ -190,11 +284,127 @@ class _SalesOrdersPageState extends State<SalesOrdersPage> {
                 onPressed: _novaVenda,
               ),
             ),
-      body: RefreshIndicator(
-        onRefresh: _carregar,
-        color: SoColor.primary,
-        child: _corpo(context),
+      body: Column(
+        children: [
+          if (_mostrarAbaOrcamentos)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _AbaPill(
+                      label: 'Pedidos',
+                      ativa: _aba == 0,
+                      onTap: () => _trocarAba(0),
+                    ),
+                  ),
+                  const Gap(8),
+                  Expanded(
+                    child: _AbaPill(
+                      label: 'Orçamentos',
+                      ativa: _aba == 1,
+                      onTap: () => _trocarAba(1),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (_mostrarAbaOrcamentos && _aba == 1)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+              child: TextField(
+                controller: _buscaOrcamento,
+                textInputAction: TextInputAction.search,
+                onChanged: (_) {
+                  _debounceBusca?.cancel();
+                  _debounceBusca = Timer(
+                    const Duration(milliseconds: 350),
+                    _carregarOrcamentos,
+                  );
+                },
+                onSubmitted: (_) => _carregarOrcamentos(),
+                decoration: InputDecoration(
+                  hintText: 'Buscar por nº, cliente ou CNPJ',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                  suffixIcon: _buscaOrcamento.text.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                          onPressed: () {
+                            _buscaOrcamento.clear();
+                            _carregarOrcamentos();
+                          },
+                        )
+                      : null,
+                  isDense: true,
+                  filled: true,
+                  fillColor: SoColor.card,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: SoColor.border),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: SoColor.border),
+                  ),
+                ),
+              ),
+            ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: _aba == 1 ? _carregarOrcamentos : _carregar,
+              color: SoColor.primary,
+              child: _aba == 1
+                  ? _corpoOrcamentos(context)
+                  : _corpo(context),
+            ),
+          ),
+        ],
       ),
+    );
+  }
+
+  Widget _corpoOrcamentos(BuildContext context) {
+    if (_erroOrcamentos != null) {
+      return _Aviso(texto: _erroOrcamentos!, onTentar: _carregarOrcamentos);
+    }
+    if (_orcamentos == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_orcamentos!.isEmpty) {
+      return const _Aviso(
+        texto: 'Nenhum orçamento salvo ainda.\nUse "Orçamento" na tela do pedido para gerar e salvar PDFs.',
+      );
+    }
+
+    return ListView.separated(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        4,
+        20,
+        widget.embeddedInSellerShell
+            ? SellerShellInsets.contentBreathing
+            : SellerShellInsets.of(context).contentBottomPadding(
+                hasFab: _temFab,
+              ),
+      ),
+      itemCount: _orcamentos!.length,
+      separatorBuilder: (_, __) => const Gap(10),
+      itemBuilder: (_, i) {
+        final o = _orcamentos![i];
+        return SoAppear(
+          index: i < 8 ? i : 8,
+          child: _OrcamentoCard(
+            orcamento: o,
+            baixando: _compartilhandoOrcamentoId == o.id,
+            onTap: () => _abrirOrcamento(o),
+            onCompartilhar: () => _compartilharOrcamento(o),
+          ),
+        );
+      },
     );
   }
 
@@ -355,6 +565,134 @@ class _RascunhoCard extends StatelessWidget {
               ),
               const Gap(8),
               const SoBadge(label: 'Rascunho'),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AbaPill extends StatelessWidget {
+  final String label;
+  final bool ativa;
+  final VoidCallback onTap;
+
+  const _AbaPill({
+    required this.label,
+    required this.ativa,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: ativa ? SoColor.primary : SoColor.card,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: ativa ? SoColor.primary : SoColor.border,
+            ),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: _estilo(
+              13.5,
+              peso: FontWeight.w700,
+              cor: ativa ? SoColor.onPrimary : SoColor.ink,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OrcamentoCard extends StatelessWidget {
+  final OrcamentoResumo orcamento;
+  final bool baixando;
+  final VoidCallback onTap;
+  final VoidCallback onCompartilhar;
+
+  const _OrcamentoCard({
+    required this.orcamento,
+    required this.baixando,
+    required this.onTap,
+    required this.onCompartilhar,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final o = orcamento;
+    return SoCard(
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  o.nomeExibicao,
+                  style: _estilo(15, peso: FontWeight.w700),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const Gap(12),
+              Text(
+                _moeda(o.valorTotal),
+                style: _estilo(15, peso: FontWeight.w800, cor: SoColor.primary),
+              ),
+            ],
+          ),
+          const Gap(8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  [
+                    'Orç. #${o.id}',
+                    o.totalItens == 1 ? '1 item' : '${o.totalItens} itens',
+                    _dia(o.createdAt),
+                  ].join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _estilo(12, cor: SoColor.muted),
+                ),
+              ),
+              const Gap(8),
+              SizedBox(
+                height: 32,
+                child: OutlinedButton.icon(
+                  onPressed: baixando ? null : onCompartilhar,
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    side: const BorderSide(color: SoColor.primary),
+                    foregroundColor: SoColor.primary,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  icon: baixando
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.share_outlined, size: 15),
+                  label: Text(
+                    baixando ? 'PDF…' : 'PDF',
+                    style: _estilo(12, peso: FontWeight.w700, cor: SoColor.primary),
+                  ),
+                ),
+              ),
             ],
           ),
         ],

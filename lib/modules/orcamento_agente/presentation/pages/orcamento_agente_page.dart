@@ -19,6 +19,7 @@ import 'package:app_jspecas/modules/customer/presentation/widgets/customer_picke
 import 'package:app_jspecas/modules/menu/presentation/bloc/menu_cubit.dart';
 import 'package:app_jspecas/modules/orcamento_agente/data/datasources/orcamento_agente_datasource.dart';
 import 'package:app_jspecas/modules/sales/data/datasources/cart_session.dart';
+import 'package:app_jspecas/modules/sales/presentation/confirmar_item_duplicado.dart';
 import 'package:app_jspecas/modules/sales/presentation/pages/draft_order_page.dart';
 import 'package:app_jspecas/modules/stock/data/datasources/stock_datasource.dart';
 import 'package:app_jspecas/modules/stock/presentation/widgets/product_order_row.dart';
@@ -262,6 +263,14 @@ class _OrcamentoAgentePageState extends State<OrcamentoAgentePage> {
     setState(() => _criandoPedido = true);
     try {
       final carrinho = CartSession.instance;
+      await carrinho.garantir(codemp: _codemp, codvend: vend);
+      if (!mounted) return;
+      final confirmado = await confirmarItensRepetidosEmLote(
+        context,
+        codprodsNovos: _escolhidos.map((i) => _produtoDe(i)!.codprod),
+        itensNoCarrinho: carrinho.atual?.itens ?? const [],
+      );
+      if (!confirmado || !mounted) return;
       await carrinho.somar(
         itens: [for (final i in _escolhidos) (_produtoDe(i)!, _quantidadeDe(i))],
         codemp: _codemp,

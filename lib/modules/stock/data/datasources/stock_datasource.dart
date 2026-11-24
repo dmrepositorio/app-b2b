@@ -423,4 +423,23 @@ class StockDatasource {
       return const [];
     }
   }
+
+  /// Só os códigos dos similares (TGFPAL), para conferir item semelhante no
+  /// carrinho sem puxar preço, estoque ou foto.
+  Future<Set<int>> codigosSimilares(int codprod) async {
+    try {
+      final response = await restClient.get('/products/$codprod/similares/codigos');
+      final map = response as Map<String, dynamic>;
+      final inner = map['data'] is Map
+          ? map['data'] as Map<String, dynamic>
+          : map;
+      final lista = (inner['codigos'] as List?) ?? const [];
+      return {
+        for (final c in lista)
+          if (int.tryParse(c.toString()) case final n?) n,
+      };
+    } catch (_) {
+      return const {};
+    }
+  }
 }

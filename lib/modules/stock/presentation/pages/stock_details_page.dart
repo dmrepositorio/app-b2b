@@ -12,6 +12,7 @@ import 'package:app_jspecas/core/utils/helpers.dart';
 import 'package:app_jspecas/modules/dashboard/presentation/widgets/seller_flow_ui.dart';
 import 'package:app_jspecas/modules/menu/presentation/bloc/menu_cubit.dart';
 import 'package:app_jspecas/modules/sales/data/datasources/cart_session.dart';
+import 'package:app_jspecas/modules/sales/presentation/confirmar_item_duplicado.dart';
 import 'package:app_jspecas/modules/sales/presentation/pages/draft_order_page.dart';
 import 'package:app_jspecas/modules/stock/data/datasources/catalog_local_datasource.dart';
 import 'package:app_jspecas/modules/stock/data/datasources/stock_datasource.dart';
@@ -135,13 +136,31 @@ class _StockDetailsPageState extends State<StockDetailsPage> {
     });
   }
 
-  Future<void> _setQty(StockProduct produto, int quantidade) async {
+  Future<void> _setQty(
+    StockProduct produto,
+    int quantidade, {
+    int? similarDe,
+  }) async {
     final vend = _codvend;
     if (vend == null) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(const SnackBar(content: Text('Faça login como vendedor.')));
       return;
+    }
+    if (quantidade > 0 && _carrinho.qtyOf(produto.codprod) == 0) {
+      final conhecidos = <int>{
+        for (final s in _similares) s.codprod,
+        if (similarDe != null) similarDe,
+      };
+      final confirmado = await confirmarItemDuplicado(
+        context,
+        codprod: produto.codprod,
+        itensNoCarrinho: _carrinho.atual?.itens ?? const [],
+        api: _api,
+        similaresConhecidos: conhecidos,
+      );
+      if (!confirmado || !mounted) return;
     }
     await _carrinho.setQty(
       produto: _carrinho.naUnidade(produto),
@@ -345,7 +364,7 @@ class _StockDetailsPageState extends State<StockDetailsPage> {
             quantidades: {
               for (final s in _similares) s.codprod: _carrinho.qtyOf(s.codprod),
             },
-            onQuantidade: _setQty,
+            onQuantidade: (s, q) => _setQty(s, q, similarDe: p.codprod),
             onAbrirProduto: (s) {
               Navigator.of(context).push(
                 MaterialPageRoute(

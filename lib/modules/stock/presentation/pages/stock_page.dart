@@ -16,6 +16,7 @@ import 'package:app_jspecas/core/utils/helpers.dart';
 import 'package:app_jspecas/modules/dashboard/presentation/widgets/seller_flow_ui.dart';
 import 'package:app_jspecas/modules/menu/presentation/bloc/menu_cubit.dart';
 import 'package:app_jspecas/modules/sales/data/datasources/cart_session.dart';
+import 'package:app_jspecas/modules/sales/presentation/confirmar_item_duplicado.dart';
 import 'package:app_jspecas/modules/sales/presentation/pages/draft_order_page.dart';
 import 'package:app_jspecas/modules/stock/data/datasources/catalog_local_datasource.dart';
 import 'package:app_jspecas/modules/stock/data/datasources/catalog_sync.dart';
@@ -397,7 +398,11 @@ class _StockPageState extends State<StockPage> {
         .then((_) => _carrinho.recarregar());
   }
 
-  Future<void> _setQty(StockProduct produto, int quantidade) async {
+  Future<void> _setQty(
+    StockProduct produto,
+    int quantidade, {
+    int? similarDe,
+  }) async {
     final vend = _codvend;
     if (vend == null) {
       if (!mounted) return;
@@ -405,6 +410,25 @@ class _StockPageState extends State<StockPage> {
         ..hideCurrentSnackBar()
         ..showSnackBar(const SnackBar(content: Text('Faça login como vendedor.')));
       return;
+    }
+    if (quantidade > 0 && _carrinho.qtyOf(produto.codprod) == 0) {
+      final conhecidos = <int>{
+        for (final s in _similares[produto.codprod] ?? const <StockProduct>[])
+          s.codprod,
+        if (similarDe != null) ...[
+          similarDe,
+          for (final s in _similares[similarDe] ?? const <StockProduct>[])
+            s.codprod,
+        ],
+      };
+      final confirmado = await confirmarItemDuplicado(
+        context,
+        codprod: produto.codprod,
+        itensNoCarrinho: _carrinho.atual?.itens ?? const [],
+        api: _api,
+        similaresConhecidos: conhecidos,
+      );
+      if (!confirmado || !mounted) return;
     }
     await _carrinho.setQty(
       produto: _carrinho.naUnidade(produto),
@@ -918,7 +942,7 @@ class _StockPageState extends State<StockPage> {
                 onAbrirSimilar: _abrirDetalhe,
                 onToggleSimilares: () => _toggleSimilares(p),
                 onQuantidade: (q) => _setQty(p, q),
-                onSimilarQty: _setQty,
+                onSimilarQty: (s, q) => _setQty(s, q, similarDe: p.codprod),
               ),
             );
           },

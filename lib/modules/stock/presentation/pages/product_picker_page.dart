@@ -11,6 +11,7 @@ import 'package:app_jspecas/core/errors/exceptions.dart';
 import 'package:app_jspecas/modules/dashboard/presentation/widgets/seller_flow_ui.dart';
 import 'package:app_jspecas/modules/menu/presentation/bloc/menu_cubit.dart';
 import 'package:app_jspecas/modules/sales/data/datasources/cart_session.dart';
+import 'package:app_jspecas/modules/sales/presentation/confirmar_item_duplicado.dart';
 import 'package:app_jspecas/modules/stock/data/datasources/catalog_local_datasource.dart';
 import 'package:app_jspecas/modules/stock/data/datasources/catalog_sync.dart';
 import 'package:app_jspecas/modules/stock/data/datasources/stock_datasource.dart';
@@ -266,9 +267,32 @@ class _ProductPickerPageState extends State<ProductPickerPage> {
 
   /// Respeita o agrupamento mínimo: o ERP recusa quantidade que não seja
   /// múltipla, e o vendedor só descobriria no envio.
-  Future<void> _setQty(StockProduct p, int quantidade) async {
+  Future<void> _setQty(
+    StockProduct p,
+    int quantidade, {
+    int? similarDe,
+  }) async {
     final vend = _codvend;
     if (vend == null) return;
+    if (quantidade > 0 && _carrinho.qtyOf(p.codprod) == 0) {
+      final conhecidos = <int>{
+        for (final s in _similares[p.codprod] ?? const <StockProduct>[])
+          s.codprod,
+        if (similarDe != null) ...[
+          similarDe,
+          for (final s in _similares[similarDe] ?? const <StockProduct>[])
+            s.codprod,
+        ],
+      };
+      final confirmado = await confirmarItemDuplicado(
+        context,
+        codprod: p.codprod,
+        itensNoCarrinho: _carrinho.atual?.itens ?? const [],
+        api: _api,
+        similaresConhecidos: conhecidos,
+      );
+      if (!confirmado || !mounted) return;
+    }
     await _carrinho.setQty(
       produto: _carrinho.naUnidade(p),
       quantidade: quantidade,
@@ -452,7 +476,7 @@ class _ProductPickerPageState extends State<ProductPickerPage> {
                 onAbrir: () {},
                 onToggleSimilares: () => _toggleSimilares(p),
                 onQuantidade: (q) => _setQty(p, q),
-                onSimilarQty: _setQty,
+                onSimilarQty: (s, q) => _setQty(s, q, similarDe: p.codprod),
               );
             },
           ),
