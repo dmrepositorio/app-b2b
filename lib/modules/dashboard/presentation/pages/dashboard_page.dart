@@ -21,6 +21,7 @@ import 'package:app_jspecas/modules/customer/presentation/widgets/checkin_sheet.
 import 'package:app_jspecas/modules/customer/presentation/pages/meus_checkins_page.dart';
 import 'package:app_jspecas/modules/sales/presentation/pedido_do_cliente.dart';
 import 'package:app_jspecas/modules/customer/presentation/widgets/customer_picker.dart';
+import 'package:app_jspecas/modules/dashboard/presentation/widgets/popup_app.dart';
 import 'package:app_jspecas/modules/user/presentation/widgets/atualizar_carga.dart';
 import 'package:app_jspecas/modules/dashboard/presentation/pages/seller_reports_page.dart';
 import 'package:app_jspecas/modules/dashboard/presentation/widgets/seller_shell_bar.dart';
@@ -199,6 +200,12 @@ class _DashboardPageState extends State<DashboardPage> {
   void initState() {
     super.initState();
     _carregarPainel();
+    // Teste monta a tela com dados prontos e sem API: popup só no app de verdade.
+    if (widget.summary == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) PopupApp.abrirSeHouver(context);
+      });
+    }
   }
 
   Future<void> _abrirPedidos() async {
