@@ -111,6 +111,7 @@ class _ProductPickerPageState extends State<ProductPickerPage> {
 
     if (!mounted) return;
     if (salvos > 0) {
+      unawaited(_sync.estoqueDoDia(codemp: _codemp));
       await _carregar(reiniciar: true);
       return;
     }
@@ -215,13 +216,10 @@ class _ProductPickerPageState extends State<ProductPickerPage> {
     unawaited(_hidratarSaldos(itens));
   }
 
-  /// Catálogo traz `disponivel` da empresa; o detalhe soma todos os locais.
-  /// Mesmo saldo da tela Produtos.
+  /// O estoque do aparelho pode ser de outro dia; com internet, o saldo de
+  /// cada item da página vem da API, como na tela Produtos.
   Future<void> _hidratarSaldos(List<StockProduct> pagina) async {
-    final ids = pagina
-        .where((p) => p.disponivel <= 0)
-        .map((p) => p.codprod)
-        .toList();
+    final ids = pagina.map((p) => p.codprod).toList();
     const lote = 8;
     for (var i = 0; i < ids.length; i += lote) {
       final fatia = ids.sublist(
@@ -234,13 +232,12 @@ class _ProductPickerPageState extends State<ProductPickerPage> {
           final soma = d.locais.fold<double>(0, (a, l) => a + l.disponivel);
           return MapEntry(id, soma > 0 ? soma : d.disponivel);
         } catch (_) {
-          return MapEntry(id, 0.0);
+          return null; // sem rede: fica o saldo do aparelho
         }
       }));
       if (!mounted) return;
       setState(() {
-        for (final e in pares) {
-          if (e.value <= 0) continue;
+        for (final e in pares.whereType<MapEntry<int, double>>()) {
           final ix = _produtos.indexWhere((p) => p.codprod == e.key);
           if (ix < 0) continue;
           _produtos[ix] = _produtos[ix].copyWith(disponivel: e.value);

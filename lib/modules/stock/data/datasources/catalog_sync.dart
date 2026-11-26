@@ -144,6 +144,35 @@ class CatalogSync {
     aoProgredir?.call(const SyncProgress('Concluído', 1, 1));
   }
 
+  static bool _estoqueEmAndamento = false;
+
+  /// Rebaixa só o estoque no primeiro uso do dia. O saldo muda o dia todo e
+  /// o vendedor raramente toca em "Atualizar". Sem internet fica o que havia.
+  Future<void> estoqueDoDia({required int codemp}) async {
+    if (_estoqueEmAndamento || _cargaEmAndamento != null) return;
+    if (await local.contarProdutos() == 0) return;
+
+    final ultimo = await local.lerSync('ultimo_estoque') ??
+        await local.lerSync('ultima_carga');
+    final quando = ultimo == null ? null : DateTime.tryParse(ultimo);
+    final hoje = DateTime.now();
+    if (quando != null &&
+        quando.year == hoje.year &&
+        quando.month == hoje.month &&
+        quando.day == hoje.day) {
+      return;
+    }
+
+    _estoqueEmAndamento = true;
+    try {
+      await _estoque(codemp: codemp);
+    } catch (_) {
+      // Sem rede: tenta de novo na próxima abertura.
+    } finally {
+      _estoqueEmAndamento = false;
+    }
+  }
+
   /// Clientes do vendedor e formas de pagamento — o que o pedido offline
   /// precisa além do produto. Vêm inteiros: são centenas de linhas, não
   /// centenas de milhares, e não compensa paginar.
@@ -267,6 +296,7 @@ class CatalogSync {
       prod = int.tryParse(proximo['codprod'].toString());
       locl = int.tryParse(proximo['codlocal'].toString());
     }
+    await local.marcarSync('ultimo_estoque', DateTime.now().toIso8601String());
   }
 
   /// O ERP espera `YYYY-MM-DD HH:MM:SS`; o Dart grava ISO com `T`.
