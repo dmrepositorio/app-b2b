@@ -4,9 +4,9 @@ import 'package:app_jspecas/core/config/dependecy_injection.dart';
 import 'package:app_jspecas/core/data/datasources/rest_client.dart';
 import 'package:app_jspecas/core/ui/social_ui.dart';
 
-/// Popup cadastrado no painel (Banners → "Popup ao abrir o app"),
-/// 1080 × 1350 px. Abre uma vez a cada vez que o app é aberto; a agenda de
-/// entrar/sair do ar é filtrada pela API. Só fecha no "Continuar".
+/// Popup cadastrado no painel (Banners → "Popup ao abrir o app").
+/// Abre uma vez a cada vez que o app é aberto; a agenda de entrar/sair do ar é
+/// filtrada pela API. Exibe apenas a imagem (sem borda) com o X no topo.
 class PopupApp {
   static bool _jaAbriu = false;
 
@@ -35,11 +35,9 @@ class PopupApp {
 
     await showDialog<void>(
       context: context,
-      barrierDismissible: false,
-      builder: (_) => PopScope(
-        canPop: false,
-        child: _PopupDialog(url: url!, titulo: titulo),
-      ),
+      barrierDismissible: true,
+      barrierColor: Colors.black.withValues(alpha: 0.7),
+      builder: (_) => _PopupDialog(url: url!, titulo: titulo),
     );
   }
 }
@@ -52,41 +50,69 @@ class _PopupDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tamanho = MediaQuery.sizeOf(context);
+
     return Dialog(
-      insetPadding: const EdgeInsets.all(20),
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Flexible(
-            child: AspectRatio(
-              aspectRatio: 1080 / 1350,
-              child: Image.network(
-                url,
-                fit: BoxFit.cover,
-                semanticLabel: titulo,
-                loadingBuilder: (_, child, progresso) => progresso == null
-                    ? child
-                    : const Center(
-                        child: CircularProgressIndicator(color: SoColor.primary),
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.all(16),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: tamanho.width - 32,
+          maxHeight: tamanho.height * 0.85,
+        ),
+        child: Stack(
+          children: [
+            Image.network(
+              url,
+              fit: BoxFit.contain,
+              semanticLabel: titulo,
+              loadingBuilder: (_, child, progresso) => progresso == null
+                  ? child
+                  : const SizedBox(
+                      width: 120,
+                      height: 120,
+                      child: Center(
+                        child:
+                            CircularProgressIndicator(color: SoColor.primary),
                       ),
-                errorBuilder: (_, __, ___) => const Center(
-                  child: Icon(Icons.image_not_supported_outlined, size: 40),
+                    ),
+              errorBuilder: (_, __, ___) => const SizedBox(
+                width: 120,
+                height: 120,
+                child: Center(
+                  child: Icon(
+                    Icons.image_not_supported_outlined,
+                    size: 40,
+                    color: Colors.white,
+                  ),
                 ),
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: SoButton(
-              label: 'Continuar',
-              height: 48,
-              onPressed: () => Navigator.of(context).pop(),
+            Positioned(
+              top: 8,
+              right: 8,
+              child: Material(
+                color: Colors.black.withValues(alpha: 0.7),
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => Navigator.of(context).pop(),
+                  child: const SizedBox(
+                    width: 36,
+                    height: 36,
+                    child: Icon(
+                      Icons.close_rounded,
+                      color: Colors.white,
+                      size: 22,
+                    ),
+                  ),
+                ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
