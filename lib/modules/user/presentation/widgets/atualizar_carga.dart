@@ -9,7 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:gap/gap.dart';
 import 'package:intl/intl.dart';
 
-/// "Atualizar estoque/clientes" no Perfil. É a mesma carga de Produtos →
+/// "Atualizar estoque/clientes" na aba Perfil. É a mesma carga de Produtos →
 /// Filtros → Catálogo offline, que ficava escondida demais.
 class AtualizarCarga extends StatefulWidget {
   final int codemp;

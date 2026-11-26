@@ -21,6 +21,7 @@ import 'package:app_jspecas/modules/customer/presentation/widgets/checkin_sheet.
 import 'package:app_jspecas/modules/customer/presentation/pages/meus_checkins_page.dart';
 import 'package:app_jspecas/modules/sales/presentation/pedido_do_cliente.dart';
 import 'package:app_jspecas/modules/customer/presentation/widgets/customer_picker.dart';
+import 'package:app_jspecas/modules/user/presentation/widgets/atualizar_carga.dart';
 import 'package:app_jspecas/modules/dashboard/presentation/pages/seller_reports_page.dart';
 import 'package:app_jspecas/modules/dashboard/presentation/widgets/seller_shell_bar.dart';
 import 'package:app_jspecas/core/auth/app_permissions.dart';
@@ -1233,6 +1234,11 @@ class _SellerProfileTab extends StatelessWidget {
           icon: Icons.person_add_alt_1_outlined,
           title: 'Cadastro de parceiros',
           onTap: onOpenPartners,
+        ),
+        const Gap(24),
+        AtualizarCarga(
+          codemp: user?.company?.id.toInt() ?? 1,
+          codvend: user?.sellerId?.toInt(),
         ),
         const Gap(24),
         Text(
