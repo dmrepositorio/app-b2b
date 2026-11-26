@@ -212,6 +212,41 @@ class _ProductPickerPageState extends State<ProductPickerPage> {
       _carregando = false;
     });
     unawaited(_aplicarPromocoes(itens));
+    unawaited(_hidratarSaldos(itens));
+  }
+
+  /// Catálogo traz `disponivel` da empresa; o detalhe soma todos os locais.
+  /// Mesmo saldo da tela Produtos.
+  Future<void> _hidratarSaldos(List<StockProduct> pagina) async {
+    final ids = pagina
+        .where((p) => p.disponivel <= 0)
+        .map((p) => p.codprod)
+        .toList();
+    const lote = 8;
+    for (var i = 0; i < ids.length; i += lote) {
+      final fatia = ids.sublist(
+        i,
+        i + lote > ids.length ? ids.length : i + lote,
+      );
+      final pares = await Future.wait(fatia.map((id) async {
+        try {
+          final d = await _api.byCode(codprod: id, codemp: _codemp);
+          final soma = d.locais.fold<double>(0, (a, l) => a + l.disponivel);
+          return MapEntry(id, soma > 0 ? soma : d.disponivel);
+        } catch (_) {
+          return MapEntry(id, 0.0);
+        }
+      }));
+      if (!mounted) return;
+      setState(() {
+        for (final e in pares) {
+          if (e.value <= 0) continue;
+          final ix = _produtos.indexWhere((p) => p.codprod == e.key);
+          if (ix < 0) continue;
+          _produtos[ix] = _produtos[ix].copyWith(disponivel: e.value);
+        }
+      });
+    }
   }
 
   /// O catálogo do aparelho não sabe de promoção; a API diz quais da página
