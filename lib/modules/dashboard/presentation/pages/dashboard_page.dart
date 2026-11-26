@@ -18,7 +18,9 @@ import 'package:app_jspecas/modules/customer/presentation/pages/customer_detail_
 import 'package:app_jspecas/modules/customer/presentation/pages/customer_form_page.dart';
 import 'package:app_jspecas/modules/customer/presentation/pages/customers_list_page.dart';
 import 'package:app_jspecas/modules/customer/presentation/widgets/checkin_sheet.dart';
+import 'package:app_jspecas/modules/customer/presentation/widgets/checkout_sheet.dart';
 import 'package:app_jspecas/modules/customer/presentation/pages/meus_checkins_page.dart';
+import 'package:app_jspecas/modules/customer/presentation/pages/meus_checkouts_page.dart';
 import 'package:app_jspecas/modules/sales/presentation/pedido_do_cliente.dart';
 import 'package:app_jspecas/modules/customer/presentation/widgets/customer_picker.dart';
 import 'package:app_jspecas/modules/dashboard/presentation/widgets/popup_app.dart';
@@ -294,6 +296,51 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
+  /// Check-out (saída do cliente): escolhe o cliente na carteira e registra
+  /// data/hora e relato livre localmente no Postgres.
+  Future<void> _checkout({int? codparc, String? nome, String? documento}) async {
+    final codvend = getIt<MenuCubit>().user?.sellerId?.toInt();
+    if (codvend == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sessão sem código de vendedor para registrar check-out.'),
+        ),
+      );
+      return;
+    }
+
+    String? cidade;
+    if (codparc == null) {
+      final escolhido = await CustomerPicker.show(context, sellerId: codvend);
+      if (escolhido == null || !mounted) return;
+      codparc = escolhido.codparc;
+      nome = escolhido.nome;
+      documento = escolhido.documento;
+      final end = escolhido.endereco;
+      if (end?.cidade != null) {
+        cidade = end?.uf != null ? '${end!.cidade}/${end.uf}' : end!.cidade;
+      }
+    }
+
+    await CheckoutSheet.mostrar(
+      context,
+      codparc: codparc,
+      codvend: codvend,
+      nomeCliente: nome ?? 'Cliente #$codparc',
+      documentoCliente: documento,
+      cidadeCliente: cidade,
+    );
+  }
+
+  void _abrirMeusCheckouts() {
+    final codvend = getIt<MenuCubit>().user?.sellerId?.toInt();
+    if (codvend == null) return;
+
+    _homeNavKey.currentState?.push(
+      MaterialPageRoute(builder: (_) => MeusCheckoutsPage(codvend: codvend)),
+    );
+  }
+
   void _abrirAgente() {
     _homeNavKey.currentState?.push(
       MaterialPageRoute(builder: (_) => const OrcamentoAgentePage()),
@@ -471,7 +518,9 @@ class _DashboardPageState extends State<DashboardPage> {
           onProdutos: _abrirProdutos,
           onOfertas: () => _abrirProdutos(ofertas: true),
           onCheckin: _checkin,
+          onCheckout: _checkout,
           onMeusCheckins: _abrirMeusCheckins,
+          onMeusCheckouts: _abrirMeusCheckouts,
         ),
         if (painel != null) ...[
           const Gap(20),
@@ -947,7 +996,9 @@ class _AtalhosRow extends StatelessWidget {
   final VoidCallback onProdutos;
   final VoidCallback onOfertas;
   final VoidCallback onCheckin;
+  final VoidCallback onCheckout;
   final VoidCallback onMeusCheckins;
+  final VoidCallback onMeusCheckouts;
 
   const _AtalhosRow({
     required this.onPedido,
@@ -956,7 +1007,9 @@ class _AtalhosRow extends StatelessWidget {
     required this.onProdutos,
     required this.onOfertas,
     required this.onCheckin,
+    required this.onCheckout,
     required this.onMeusCheckins,
+    required this.onMeusCheckouts,
   });
 
   @override
@@ -968,7 +1021,9 @@ class _AtalhosRow extends StatelessWidget {
       (Icons.inventory_2_outlined, 'Produtos', onProdutos),
       (Icons.local_offer_outlined, 'Ofertas', onOfertas),
       (Icons.where_to_vote_outlined, 'Check-in', onCheckin),
+      (Icons.logout_rounded, 'Check-out', onCheckout),
       (Icons.fact_check_outlined, 'Meus check-ins', onMeusCheckins),
+      (Icons.assignment_turned_in_outlined, 'Meus check-outs', onMeusCheckouts),
     ];
 
     // Linhas de três: com seis numa linha só os rótulos cortavam. A última

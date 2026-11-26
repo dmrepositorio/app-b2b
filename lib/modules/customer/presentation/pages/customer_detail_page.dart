@@ -12,6 +12,7 @@ import 'package:app_jspecas/core/ui/social_ui.dart';
 import 'package:app_jspecas/modules/customer/data/datasources/customer_b2b_datasource.dart';
 import 'package:app_jspecas/modules/customer/presentation/pages/customer_form_page.dart';
 import 'package:app_jspecas/modules/customer/presentation/widgets/checkin_sheet.dart';
+import 'package:app_jspecas/modules/customer/presentation/widgets/checkout_sheet.dart';
 import 'package:app_jspecas/modules/menu/presentation/bloc/menu_cubit.dart';
 import 'package:app_jspecas/modules/customer/utils/customer_format.dart';
 import 'package:app_jspecas/modules/sales/presentation/pedido_do_cliente.dart';
@@ -107,6 +108,38 @@ class _CustomerDetailPageState extends State<CustomerDetailPage> {
     if (mounted) await _load();
   }
 
+  Future<void> _checkout() async {
+    final customer = _customer;
+    if (customer == null) return;
+
+    final codvend = getIt<MenuCubit>().user?.sellerId?.toInt();
+    if (codvend == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sessão sem código de vendedor para registrar check-out.'),
+        ),
+      );
+      return;
+    }
+
+    final end = customer.endereco;
+    final cidade = end?.cidade == null
+        ? null
+        : end?.uf == null
+            ? end!.cidade
+            : '${end!.cidade}/${end.uf}';
+
+    await CheckoutSheet.mostrar(
+      context,
+      codparc: customer.codparc,
+      codvend: codvend,
+      nomeCliente: customer.nome,
+      documentoCliente: customer.documento,
+      cidadeCliente: cidade,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final customer = _customer;
@@ -148,10 +181,10 @@ class _CustomerDetailPageState extends State<CustomerDetailPage> {
                 children: [
                   Expanded(
                     child: SoButton(
-                      label: 'Editar',
-                      icon: Icons.edit_outlined,
+                      label: 'Check-out',
+                      icon: Icons.logout_rounded,
                       variant: SoButtonVariant.outline,
-                      onPressed: _edit,
+                      onPressed: _checkout,
                     ),
                   ),
                   const Gap(12),
