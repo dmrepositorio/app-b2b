@@ -461,15 +461,10 @@ class _StockPageState extends State<StockPage> {
     if (ja || _similares.containsKey(produto.codprod)) return;
 
     setState(() => _similaresCarregando.add(produto.codprod));
-    var lista = await _api.similares(
+    final lista = await _api.similares(
       codprod: produto.codprod,
       codemp: _codemp,
     );
-    if (lista.isEmpty && (produto.marca ?? '').isNotEmpty) {
-      lista = (await _local.buscar(marca: produto.marca, limit: 8))
-          .where((p) => p.codprod != produto.codprod)
-          .toList();
-    }
     if (!mounted) return;
     setState(() {
       _similaresCarregando.remove(produto.codprod);
