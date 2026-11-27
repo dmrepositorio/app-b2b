@@ -111,6 +111,7 @@ class _ProductPickerPageState extends State<ProductPickerPage> {
 
     if (!mounted) return;
     if (salvos > 0) {
+      unawaited(_sync.estoqueDoDia(codemp: _codemp));
       await _carregar(reiniciar: true);
       return;
     }
@@ -212,6 +213,37 @@ class _ProductPickerPageState extends State<ProductPickerPage> {
       _carregando = false;
     });
     unawaited(_aplicarPromocoes(itens));
+    unawaited(_hidratarSaldos(itens));
+  }
+
+  /// O estoque do aparelho pode ser de outro dia; com internet, o saldo de
+  /// cada item da página vem da API, como na tela Produtos.
+  Future<void> _hidratarSaldos(List<StockProduct> pagina) async {
+    final ids = pagina.map((p) => p.codprod).toList();
+    const lote = 8;
+    for (var i = 0; i < ids.length; i += lote) {
+      final fatia = ids.sublist(
+        i,
+        i + lote > ids.length ? ids.length : i + lote,
+      );
+      final pares = await Future.wait(fatia.map((id) async {
+        try {
+          final d = await _api.byCode(codprod: id, codemp: _codemp);
+          final soma = d.locais.fold<double>(0, (a, l) => a + l.disponivel);
+          return MapEntry(id, soma > 0 ? soma : d.disponivel);
+        } catch (_) {
+          return null; // sem rede: fica o saldo do aparelho
+        }
+      }));
+      if (!mounted) return;
+      setState(() {
+        for (final e in pares.whereType<MapEntry<int, double>>()) {
+          final ix = _produtos.indexWhere((p) => p.codprod == e.key);
+          if (ix < 0) continue;
+          _produtos[ix] = _produtos[ix].copyWith(disponivel: e.value);
+        }
+      });
+    }
   }
 
   /// O catálogo do aparelho não sabe de promoção; a API diz quais da página
@@ -326,16 +358,11 @@ class _ProductPickerPageState extends State<ProductPickerPage> {
     });
     if (ja || _similares.containsKey(produto.codprod)) return;
     setState(() => _similaresCarregando.add(produto.codprod));
-    var lista = await _api.similares(
+    final lista = await _api.similares(
       codprod: produto.codprod,
       codemp: _codemp,
       codparc: _carrinho.atual?.codparc,
     );
-    if (lista.isEmpty && (produto.marca ?? '').isNotEmpty) {
-      lista = (await _local.buscar(marca: produto.marca, limit: 8))
-          .where((p) => p.codprod != produto.codprod)
-          .toList();
-    }
     if (!mounted) return;
     setState(() {
       _similaresCarregando.remove(produto.codprod);

@@ -279,7 +279,7 @@ class SimilarProductsStrip extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(12, 0, 12, 12),
         child: Align(
           alignment: Alignment.centerLeft,
-          child: Text('Nenhum similar neste grupo.'),
+          child: Text('Nenhum similar cadastrado.'),
         ),
       );
     }

@@ -14,7 +14,6 @@ import 'package:app_jspecas/modules/menu/presentation/bloc/menu_cubit.dart';
 import 'package:app_jspecas/modules/sales/data/datasources/cart_session.dart';
 import 'package:app_jspecas/modules/sales/presentation/confirmar_item_duplicado.dart';
 import 'package:app_jspecas/modules/sales/presentation/pages/draft_order_page.dart';
-import 'package:app_jspecas/modules/stock/data/datasources/catalog_local_datasource.dart';
 import 'package:app_jspecas/modules/stock/data/datasources/stock_datasource.dart';
 import 'package:app_jspecas/modules/stock/presentation/widgets/product_order_row.dart';
 import 'package:app_jspecas/core/ui/social_ui.dart';
@@ -123,12 +122,7 @@ class _StockDetailsPageState extends State<StockDetailsPage> {
 
   Future<void> _carregarSimilares(StockProductDetail p) async {
     setState(() => _carregandoSimilares = true);
-    var lista = await _api.similares(codprod: p.codprod, codemp: _codemp);
-    if (lista.isEmpty && (p.marca ?? '').isNotEmpty) {
-      lista = (await CatalogLocalDatasource().buscar(marca: p.marca, limit: 8))
-          .where((s) => s.codprod != p.codprod)
-          .toList();
-    }
+    final lista = await _api.similares(codprod: p.codprod, codemp: _codemp);
     if (!mounted) return;
     setState(() {
       _similares = lista;
