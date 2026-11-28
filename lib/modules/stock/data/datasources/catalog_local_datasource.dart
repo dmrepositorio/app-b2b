@@ -220,13 +220,38 @@ class CatalogLocalDatasource {
     await batch.commit(noResult: true);
   }
 
+  /// Tabela de passagem da carga de estoque. A carga vem em ~43 páginas; se
+  /// gravasse direto em `estoque`, uma queda no meio deixaria o aparelho com
+  /// só parte do saldo. Grava aqui e [trocarEstoque] passa tudo de uma vez.
+  ///
+  /// Criada na hora (`IF NOT EXISTS`), sem subir a versão do banco: o
+  /// `onUpgrade` recria `clientes`, e nenhuma tabela existente é alterada.
+  static const _estoqueCarga = 'estoque_carga';
+
+  /// Começa uma carga de estoque: garante a tabela de passagem e descarta o
+  /// que sobrou de uma carga que falhou antes.
+  Future<void> iniciarCargaEstoque() async {
+    final db = await _banco;
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $_estoqueCarga (
+        codprod   INTEGER NOT NULL,
+        codlocal  INTEGER NOT NULL,
+        estoque   REAL,
+        reservado REAL,
+        PRIMARY KEY (codprod, codlocal)
+      )
+    ''');
+    await db.delete(_estoqueCarga);
+  }
+
+  /// Grava uma página da carga na tabela de passagem; `estoque` não muda.
   Future<void> salvarEstoque(List<Map<String, dynamic>> itens) async {
     final db = await _banco;
     final batch = db.batch();
 
     for (final i in itens) {
       batch.insert(
-        'estoque',
+        _estoqueCarga,
         {
           'codprod': i['codprod'],
           'codlocal': i['codlocal'],
@@ -360,18 +385,43 @@ class CatalogLocalDatasource {
 
   /// Antes de uma carga completa. Não apaga o `sync` para não perder o
   /// histórico se a carga falhar no meio.
-  Future<void> limpar() async {
+  ///
+  /// `comEstoque: false` na carga completa do "Atualizar": o estoque só é
+  /// trocado no fim, por [trocarEstoque], para uma queda no meio não deixar
+  /// o vendedor offline com saldo 0.
+  Future<void> limpar({bool comEstoque = true}) async {
     final db = await _banco;
     await db.delete('produtos');
-    await db.delete('estoque');
+    if (comEstoque) await db.delete('estoque');
     await db.delete('tabelas_preco');
   }
 
-  /// Limpa apenas o estoque antes de gravar uma nova varredura completa,
-  /// removendo locais antigos/zerados/bloqueados que deixaram de vir da API.
-  Future<void> limparEstoque() async {
+  /// Fim da carga inteira: troca todo o estoque pelo da tabela de passagem e
+  /// marca `ultimo_estoque`, numa transação só. Ou entra tudo, ou fica o
+  /// estoque anterior. Apagar e copiar (em vez de renomear tabelas) mantém
+  /// `estoque` e o índice dela como estão. Locais que deixaram de vir da API
+  /// (zerados/bloqueados) somem junto.
+  Future<void> trocarEstoque({required String quando}) async {
     final db = await _banco;
-    await db.delete('estoque');
+    await db.transaction((txn) async {
+      await txn.delete('estoque');
+      await txn.execute(
+        'INSERT INTO estoque (codprod, codlocal, estoque, reservado) '
+        'SELECT codprod, codlocal, estoque, reservado FROM $_estoqueCarga',
+      );
+      await txn.delete(_estoqueCarga);
+      await txn.insert(
+        'sync',
+        {'chave': 'ultimo_estoque', 'valor': quando},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    });
+  }
+
+  /// Carga que falhou: solta o que veio pela metade. `estoque` não muda.
+  Future<void> descartarCargaEstoque() async {
+    final db = await _banco;
+    await db.execute('DELETE FROM $_estoqueCarga');
   }
 
   /// Zera tudo, inclusive carteira, pagamentos e a data da última carga —

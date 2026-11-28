@@ -1,6 +1,16 @@
+// Package imports:
+import 'package:sentry_flutter/sentry_flutter.dart';
+import 'package:synchronized/synchronized.dart';
+
 // Project imports:
 import 'package:app_jspecas/core/data/datasources/rest_client.dart';
 import 'package:app_jspecas/modules/stock/data/datasources/catalog_local_datasource.dart';
+
+/// Erro de carga em segundo plano: vai para o Sentry, sem tela para o
+/// vendedor.
+void _registrarNoSentry(Object erro, StackTrace pilha) {
+  Sentry.captureException(erro, stackTrace: pilha);
+}
 
 /// Andamento da carga, para a tela mostrar em vez de uma roda parada. A carga
 /// leva ~75s; sem progresso o vendedor acha que travou.
@@ -27,8 +37,13 @@ class CatalogSync {
   final RestClient restClient;
   final CatalogLocalDatasource local;
 
-  /// Evita duas cargas completas ao mesmo tempo (ex.: Produtos + picker).
-  static Future<void>? _cargaEmAndamento;
+  /// Trava comum de todas as cargas (inicial, completa, complementar e
+  /// estoque do dia). Duas ao mesmo tempo se atropelariam na tabela de
+  /// passagem do estoque; com a trava, a segunda espera a primeira.
+  static final _trava = Lock();
+
+  /// Onde vai o erro da carga em segundo plano. Trocável no teste.
+  final void Function(Object erro, StackTrace pilha) registrarErro;
 
   /// Totais conhecidos da base, só para a barra de progresso ter denominador.
   /// Se a base crescer, a barra passa de 100% — por isso o `clamp`.
@@ -38,7 +53,11 @@ class CatalogSync {
   static const _totalProdutos = 166962;
   static const _totalEstoque = 214924;
 
-  const CatalogSync({required this.restClient, required this.local});
+  const CatalogSync({
+    required this.restClient,
+    required this.local,
+    this.registrarErro = _registrarNoSentry,
+  });
 
   /// Primeira carga quando o SQLite está vazio — paginada, com callback por
   /// página de produtos para a UI ir mostrando itens.
@@ -50,26 +69,18 @@ class CatalogSync {
   }) async {
     if (await local.contarProdutos() > 0) return;
 
-    final emAndamento = _cargaEmAndamento;
-    if (emAndamento != null) {
-      await emAndamento;
-      return;
-    }
+    // Quem chega com a carga em andamento (ex.: Produtos + picker) espera ela
+    // e, ao entrar, já encontra o catálogo — não baixa de novo.
+    await _trava.synchronized(() async {
+      if (await local.contarProdutos() > 0) return;
 
-    final futuro = _cargaInicial(
-      codemp: codemp,
-      codvend: codvend,
-      aoProgredir: aoProgredir,
-      aoPaginaProdutos: aoPaginaProdutos,
-    );
-    _cargaEmAndamento = futuro;
-    try {
-      await futuro;
-    } finally {
-      if (identical(_cargaEmAndamento, futuro)) {
-        _cargaEmAndamento = null;
-      }
-    }
+      await _cargaInicial(
+        codemp: codemp,
+        codvend: codvend,
+        aoProgredir: aoProgredir,
+        aoPaginaProdutos: aoPaginaProdutos,
+      );
+    });
   }
 
   Future<void> _cargaInicial({
@@ -102,9 +113,23 @@ class CatalogSync {
     required int codemp,
     int? codvend,
     void Function(SyncProgress)? aoProgredir,
+  }) =>
+      _trava.synchronized(
+        () => _completa(
+          codemp: codemp,
+          codvend: codvend,
+          aoProgredir: aoProgredir,
+        ),
+      );
+
+  Future<void> _completa({
+    required int codemp,
+    int? codvend,
+    void Function(SyncProgress)? aoProgredir,
   }) async {
     aoProgredir?.call(const SyncProgress('Preparando', 0));
-    await local.limpar();
+    // O estoque fica: `_estoque` só troca no fim, com a carga inteira.
+    await local.limpar(comEstoque: false);
 
     await _tabelas(aoProgredir);
     await _carteira(codvend: codvend, aoProgredir: aoProgredir);
@@ -124,11 +149,24 @@ class CatalogSync {
     required int codemp,
     int? codvend,
     void Function(SyncProgress)? aoProgredir,
+  }) =>
+      _trava.synchronized(
+        () => _complementar(
+          codemp: codemp,
+          codvend: codvend,
+          aoProgredir: aoProgredir,
+        ),
+      );
+
+  Future<void> _complementar({
+    required int codemp,
+    int? codvend,
+    void Function(SyncProgress)? aoProgredir,
   }) async {
     final ultima = await local.lerSync('ultima_carga');
 
     if (ultima == null) {
-      return completa(
+      return _completa(
         codemp: codemp,
         codvend: codvend,
         aoProgredir: aoProgredir,
@@ -144,32 +182,35 @@ class CatalogSync {
     aoProgredir?.call(const SyncProgress('Concluído', 1, 1));
   }
 
-  static bool _estoqueEmAndamento = false;
-
   /// Rebaixa só o estoque no primeiro uso do dia. O saldo muda o dia todo e
   /// o vendedor raramente toca em "Atualizar". Sem internet fica o que havia.
+  ///
+  /// Roda em segundo plano: nunca lança. Falha vai para [registrarErro] e,
+  /// como `ultimo_estoque` só é marcado com a carga inteira, a próxima
+  /// abertura tenta de novo.
   Future<void> estoqueDoDia({required int codemp}) async {
-    if (_estoqueEmAndamento || _cargaEmAndamento != null) return;
-    if (await local.contarProdutos() == 0) return;
+    // Outra carga em andamento já traz o estoque; não entra na fila.
+    if (_trava.locked) return;
 
-    final ultimo = await local.lerSync('ultimo_estoque') ??
-        await local.lerSync('ultima_carga');
-    final quando = ultimo == null ? null : DateTime.tryParse(ultimo);
-    final hoje = DateTime.now();
-    if (quando != null &&
-        quando.year == hoje.year &&
-        quando.month == hoje.month &&
-        quando.day == hoje.day) {
-      return;
-    }
-
-    _estoqueEmAndamento = true;
     try {
-      await _estoque(codemp: codemp);
-    } catch (_) {
-      // Sem rede: tenta de novo na próxima abertura.
-    } finally {
-      _estoqueEmAndamento = false;
+      await _trava.synchronized(() async {
+        if (await local.contarProdutos() == 0) return;
+
+        final ultimo = await local.lerSync('ultimo_estoque') ??
+            await local.lerSync('ultima_carga');
+        final quando = ultimo == null ? null : DateTime.tryParse(ultimo);
+        final hoje = DateTime.now();
+        if (quando != null &&
+            quando.year == hoje.year &&
+            quando.month == hoje.month &&
+            quando.day == hoje.day) {
+          return;
+        }
+
+        await _estoque(codemp: codemp);
+      });
+    } catch (erro, pilha) {
+      registrarErro(erro, pilha);
     }
   }
 
@@ -262,41 +303,48 @@ class CatalogSync {
     int? prod;
     int? locl;
     var feitos = 0;
-    var limpou = false;
 
-    while (true) {
-      final r = await restClient.get(
-        '/sync/estoque',
-        queryParameters: {
-          'codemp': codemp,
-          'limit': 5000,
-          if (prod != null) 'depois_de_prod': prod,
-          if (locl != null) 'depois_de_local': locl,
-        },
-      );
+    // Grava na tabela de passagem e só troca no fim: se cair na página N, o
+    // vendedor continua com o estoque que tinha, inteiro.
+    await local.iniciarCargaEstoque();
+    try {
+      while (true) {
+        final r = await restClient.get(
+          '/sync/estoque',
+          queryParameters: {
+            'codemp': codemp,
+            'limit': 5000,
+            if (prod != null) 'depois_de_prod': prod,
+            if (locl != null) 'depois_de_local': locl,
+          },
+        );
 
-      final mapa = r as Map;
-      final itens = (mapa['itens'] as List? ?? []).cast<Map<String, dynamic>>();
+        final mapa = r as Map;
+        final itens =
+            (mapa['itens'] as List? ?? []).cast<Map<String, dynamic>>();
 
-      // Só limpa o estoque antigo depois que a 1ª página chega: se cair sem
-      // rede antes disso, o vendedor não fica sem o saldo que já tinha.
-      if (!limpou) {
-        await local.limparEstoque();
-        limpou = true;
+        if (itens.isNotEmpty) await local.salvarEstoque(itens);
+
+        feitos += itens.length;
+        aoProgredir?.call(SyncProgress('Estoque', feitos, _totalEstoque));
+
+        final proximo = mapa['proximo'] as Map?;
+        if (proximo == null) break;
+
+        prod = int.tryParse(proximo['codprod'].toString());
+        locl = int.tryParse(proximo['codlocal'].toString());
       }
-
-      if (itens.isNotEmpty) await local.salvarEstoque(itens);
-
-      feitos += itens.length;
-      aoProgredir?.call(SyncProgress('Estoque', feitos, _totalEstoque));
-
-      final proximo = mapa['proximo'] as Map?;
-      if (proximo == null) break;
-
-      prod = int.tryParse(proximo['codprod'].toString());
-      locl = int.tryParse(proximo['codlocal'].toString());
+    } catch (_) {
+      // Solta a carga pela metade; o erro segue para quem chamou.
+      try {
+        await local.descartarCargaEstoque();
+      } catch (_) {
+        // Sobra limpa na próxima `iniciarCargaEstoque`.
+      }
+      rethrow;
     }
-    await local.marcarSync('ultimo_estoque', DateTime.now().toIso8601String());
+
+    await local.trocarEstoque(quando: DateTime.now().toIso8601String());
   }
 
   /// O ERP espera `YYYY-MM-DD HH:MM:SS`; o Dart grava ISO com `T`.
