@@ -14,6 +14,7 @@ import 'package:app_jspecas/modules/sales/data/datasources/cart_session.dart';
 import 'package:app_jspecas/modules/sales/presentation/confirmar_item_duplicado.dart';
 import 'package:app_jspecas/modules/stock/data/datasources/catalog_local_datasource.dart';
 import 'package:app_jspecas/modules/stock/data/datasources/catalog_sync.dart';
+import 'package:app_jspecas/modules/stock/data/datasources/saldo_ao_vivo.dart';
 import 'package:app_jspecas/modules/stock/data/datasources/stock_datasource.dart';
 import 'package:app_jspecas/modules/stock/presentation/widgets/product_order_row.dart';
 import 'package:app_jspecas/core/ui/social_ui.dart';
@@ -213,38 +214,30 @@ class _ProductPickerPageState extends State<ProductPickerPage> {
       _carregando = false;
     });
     unawaited(_aplicarPromocoes(itens));
-    unawaited(_hidratarSaldos(itens));
+    unawaited(_hidratarSaldos(itens, online: online != null));
   }
 
   /// O estoque do aparelho pode ser de outro dia; com internet, o saldo de
-  /// cada item da página vem da API, como na tela Produtos.
-  Future<void> _hidratarSaldos(List<StockProduct> pagina) async {
-    final ids = pagina.map((p) => p.codprod).toList();
-    const lote = 8;
-    for (var i = 0; i < ids.length; i += lote) {
-      final fatia = ids.sublist(
-        i,
-        i + lote > ids.length ? ids.length : i + lote,
+  /// cada item da página vem da API — a mesma rotina e o mesmo cache da tela
+  /// Produtos, para as duas mostrarem o mesmo estoque.
+  Future<void> _hidratarSaldos(
+    List<StockProduct> pagina, {
+    required bool online,
+  }) =>
+      SaldoAoVivo.instancia.hidratar(
+        pagina: pagina,
+        codemp: _codemp,
+        jaVeioComSaldo: online,
+        buscar: (id) =>
+            SaldoAoVivo.doDetalhe(_api, codprod: id, codemp: _codemp),
+        ativo: () => mounted,
+        aplicar: (saldos) => setState(() {
+          for (var i = 0; i < _produtos.length; i++) {
+            final s = saldos[_produtos[i].codprod];
+            if (s != null) _produtos[i] = _produtos[i].copyWith(disponivel: s);
+          }
+        }),
       );
-      final pares = await Future.wait(fatia.map((id) async {
-        try {
-          final d = await _api.byCode(codprod: id, codemp: _codemp);
-          final soma = d.locais.fold<double>(0, (a, l) => a + l.disponivel);
-          return MapEntry(id, soma > 0 ? soma : d.disponivel);
-        } catch (_) {
-          return null; // sem rede: fica o saldo do aparelho
-        }
-      }));
-      if (!mounted) return;
-      setState(() {
-        for (final e in pares.whereType<MapEntry<int, double>>()) {
-          final ix = _produtos.indexWhere((p) => p.codprod == e.key);
-          if (ix < 0) continue;
-          _produtos[ix] = _produtos[ix].copyWith(disponivel: e.value);
-        }
-      });
-    }
-  }
 
   /// O catálogo do aparelho não sabe de promoção; a API diz quais da página
   /// estão em promoção para o cliente do pedido. Sem internet fica como está.
@@ -289,7 +282,11 @@ class _ProductPickerPageState extends State<ProductPickerPage> {
       final doAparelho = {for (final p in locais) p.codprod: p};
       return (
         // Produto que ainda não caiu no catálogo baixado vem como a API mandou.
-        itens: [for (final p in pagina.produtos) doAparelho[p.codprod] ?? p],
+        // O preço é o do aparelho; o saldo é o da API, que é o de agora.
+        itens: [
+          for (final p in pagina.produtos)
+            doAparelho[p.codprod]?.copyWith(disponivel: p.disponivel) ?? p,
+        ],
         proximo: pagina.proximo,
       );
     } catch (_) {
