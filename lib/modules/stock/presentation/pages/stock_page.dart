@@ -20,6 +20,7 @@ import 'package:app_jspecas/modules/sales/presentation/confirmar_item_duplicado.
 import 'package:app_jspecas/modules/sales/presentation/pages/draft_order_page.dart';
 import 'package:app_jspecas/modules/stock/data/datasources/catalog_local_datasource.dart';
 import 'package:app_jspecas/modules/stock/data/datasources/catalog_sync.dart';
+import 'package:app_jspecas/modules/stock/data/datasources/saldo_ao_vivo.dart';
 import 'package:app_jspecas/modules/stock/data/datasources/stock_datasource.dart';
 import 'package:app_jspecas/modules/stock/presentation/pages/stock_details_page.dart';
 import 'package:app_jspecas/modules/stock/presentation/widgets/product_order_row.dart';
@@ -259,7 +260,7 @@ class _StockPageState extends State<StockPage> {
                 : 'Nenhum produto encontrado.')
             : null;
       });
-      unawaited(_hidratarSaldos(base));
+      unawaited(_hidratarSaldos(base, online: true));
     } catch (erro) {
       // O catálogo do aparelho não sabe de promoção — ela muda todo dia.
       // Cair nele aqui mostraria o catálogo inteiro como se fosse oferta.
@@ -309,43 +310,33 @@ class _StockPageState extends State<StockPage> {
       _acabou = itens.length < 40;
       _mensagem = _produtos.isEmpty ? 'Nenhum produto encontrado.' : null;
     });
-    unawaited(_hidratarSaldos(base));
+    unawaited(_hidratarSaldos(base, online: false));
   }
 
   /// O estoque do aparelho pode ser de outro dia; com internet, o saldo de
   /// cada item da página vem da API (soma de todos os locais, como o detalhe).
-  Future<void> _hidratarSaldos(List<StockProduct> pagina) async {
-    final ids = pagina.map((p) => p.codprod).toList();
-    if (ids.isEmpty) return;
-
-    const lote = 8;
-    for (var i = 0; i < ids.length; i += lote) {
-      final fatia = ids.sublist(
-        i,
-        i + lote > ids.length ? ids.length : i + lote,
+  /// Página vinda da API já traz o saldo e não é buscada de novo.
+  Future<void> _hidratarSaldos(
+    List<StockProduct> pagina, {
+    required bool online,
+  }) =>
+      SaldoAoVivo.instancia.hidratar(
+        pagina: pagina,
+        codemp: _codemp,
+        jaVeioComSaldo: online,
+        buscar: (id) =>
+            SaldoAoVivo.doDetalhe(_api, codprod: id, codemp: _codemp),
+        ativo: () => mounted,
+        aplicar: (saldos) => setState(() {
+          for (var i = 0; i < _produtos.length; i++) {
+            final s = saldos[_produtos[i].codprod];
+            if (s != null) _produtos[i] = _produtos[i].copyWith(disponivel: s);
+          }
+          if (_saldoFiltro != 0 || _soComPreco) {
+            _produtos.removeWhere((p) => !_passaFiltroSaldo(p));
+          }
+        }),
       );
-      final pares = await Future.wait(fatia.map((id) async {
-        try {
-          final d = await _api.byCode(codprod: id, codemp: _codemp);
-          final soma = d.locais.fold<double>(0, (a, l) => a + l.disponivel);
-          return MapEntry(id, soma > 0 ? soma : d.disponivel);
-        } catch (_) {
-          return null; // sem rede: fica o saldo do aparelho
-        }
-      }));
-      if (!mounted) return;
-      setState(() {
-        for (final e in pares.whereType<MapEntry<int, double>>()) {
-          final ix = _produtos.indexWhere((p) => p.codprod == e.key);
-          if (ix < 0) continue;
-          _produtos[ix] = _produtos[ix].copyWith(disponivel: e.value);
-        }
-        if (_saldoFiltro != 0 || _soComPreco) {
-          _produtos.removeWhere((p) => !_passaFiltroSaldo(p));
-        }
-      });
-    }
-  }
 
   bool get _filtroAtivo =>
       _marcaFiltro.trim().isNotEmpty ||
