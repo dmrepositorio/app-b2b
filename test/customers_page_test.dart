@@ -154,19 +154,39 @@ void register(FakeRestClient client) {
   getIt.registerSingleton<RestClient>(client);
 }
 
+Map<String, dynamic> listaPageJson(
+  List<Map<String, dynamic>> items, {
+  int? total,
+  int pagina = 1,
+  int limit = 50,
+  int totalPaginas = 1,
+}) =>
+    {
+      'items': items,
+      'total': total ?? items.length,
+      'pagina': pagina,
+      'limit': limit,
+      'total_paginas': totalPaginas,
+    };
+
 void main() {
   tearDown(() {
     if (getIt.isRegistered<RestClient>()) getIt.unregister<RestClient>();
   });
 
   group('lista de clientes', () {
-    testWidgets('carrega a carteira do vendedor e mostra os clientes',
+    testWidgets('carrega a carteira paginada e mostra o total real',
         (tester) async {
       final client = FakeRestClient(getResponses: {
-        '/customers/seller/49': [
-          customerJson(),
-          customerJson(codparc: 584, nome: 'Satelite Norte', doc: '01031060000134'),
-        ],
+        '/customers/lista': listaPageJson(
+          [
+            customerJson(),
+            customerJson(
+                codparc: 584, nome: 'Satelite Norte', doc: '01031060000134'),
+          ],
+          total: 1092,
+          totalPaginas: 22,
+        ),
       });
       register(client);
 
@@ -175,7 +195,9 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      expect(client.calls.first, contains('/customers/seller/49'));
+      expect(client.calls.first, contains('/customers/lista'));
+      expect(client.calls.first, contains('ativo: todos'));
+      expect(find.text('1.092 na carteira'), findsOneWidget);
       expect(find.text('Auto Eletrica Centroeste'), findsOneWidget);
       expect(find.text('Satelite Norte'), findsOneWidget);
       // CNPJ formatado com máscara.
@@ -185,7 +207,9 @@ void main() {
     });
 
     testWidgets('tem o botao + para adicionar', (tester) async {
-      register(FakeRestClient(getResponses: {'/customers/seller/49': []}));
+      register(FakeRestClient(getResponses: {
+        '/customers/lista': listaPageJson([]),
+      }));
 
       await tester.pumpWidget(const MaterialApp(
         home: CustomersListPage(sellerId: 49),
@@ -196,10 +220,9 @@ void main() {
       expect(find.byIcon(Icons.person_add_alt_rounded), findsOneWidget);
     });
 
-    testWidgets('busca chama /customers com o termo', (tester) async {
+    testWidgets('busca chama /customers/lista com o termo', (tester) async {
       final client = FakeRestClient(getResponses: {
-        '/customers/seller/49': [],
-        '/customers': [customerJson()],
+        '/customers/lista': listaPageJson([customerJson()]),
       });
       register(client);
 
@@ -212,8 +235,27 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
 
+      expect(client.calls.last, contains('/customers/lista'));
       expect(client.calls.last, contains('search: SATELITE'));
       expect(find.text('Auto Eletrica Centroeste'), findsOneWidget);
+    });
+
+    testWidgets('filtro envia parametro para a API em vez de filtrar só 50 locais',
+        (tester) async {
+      final client = FakeRestClient(getResponses: {
+        '/customers/lista': listaPageJson([customerJson()]),
+      });
+      register(client);
+
+      await tester.pumpWidget(const MaterialApp(
+        home: CustomersListPage(sellerId: 49),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Inativos'));
+      await tester.pumpAndSettle();
+
+      expect(client.calls.last, contains('ativo: N'));
     });
 
     testWidgets('404 da API vira mensagem na tela', (tester) async {
@@ -236,7 +278,7 @@ void main() {
   group('abrir o cliente', () {
     testWidgets('tocar no cliente abre o detalhe', (tester) async {
       final client = FakeRestClient(getResponses: {
-        '/customers/seller/49': [customerJson()],
+        '/customers/lista': listaPageJson([customerJson()]),
         '/customers/21270': detailJson(),
       });
       register(client);

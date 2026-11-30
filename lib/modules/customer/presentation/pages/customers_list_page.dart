@@ -1,3 +1,6 @@
+// Dart imports:
+import 'dart:async';
+
 // Flutter imports:
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -46,116 +49,171 @@ class CustomersListPage extends StatefulWidget {
 }
 
 class _CustomersListPageState extends State<CustomersListPage> {
+  static const _pageSize = 50;
+
   late final CustomerB2bDatasource _datasource;
   final _searchController = TextEditingController();
+  final _scrollController = ScrollController();
 
   List<B2bCustomer> _customers = [];
+  int _total = 0;
+  int _page = 1;
+  int _totalPages = 1;
   bool _isLoading = false;
+  bool _isLoadingMore = false;
   String? _message;
   _CustomerFilter _filter = _CustomerFilter.todos;
   _CustomerSort _sort = _CustomerSort.nomeAz;
   bool _searchingApi = false;
+  Timer? _debounce;
+  int _requestToken = 0;
+
+  bool get _hasMore => _page < _totalPages;
 
   @override
   void initState() {
     super.initState();
     _datasource = CustomerB2bDatasource(restClient: getIt<RestClient>());
+    _scrollController.addListener(_onScroll);
     widget.reloadSignal?.addListener(_onExternalReload);
-    _loadCarteira();
+    _loadPage(reset: true);
   }
 
   void _onExternalReload() {
     if (!mounted) return;
+    _debounce?.cancel();
     _searchController.clear();
-    setState(() => _searchingApi = false);
-    _loadCarteira();
+    _loadPage(reset: true);
   }
 
   @override
   void dispose() {
+    _debounce?.cancel();
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
     widget.reloadSignal?.removeListener(_onExternalReload);
     _searchController.dispose();
     super.dispose();
   }
 
-  List<B2bCustomer> get _visibleCustomers {
-    var list = List<B2bCustomer>.from(_customers);
-
-    list = switch (_filter) {
-      _CustomerFilter.todos => list,
-      _CustomerFilter.ativos => list.where((c) => c.ativo).toList(),
-      _CustomerFilter.inativos => list.where((c) => !c.ativo).toList(),
-      _CustomerFilter.pj => list.where((c) => c.tipoPessoa == 'J').toList(),
-      _CustomerFilter.pf => list.where((c) => c.tipoPessoa == 'F').toList(),
-      _CustomerFilter.comEmail =>
-        list.where((c) => (c.email ?? '').trim().isNotEmpty).toList(),
-    };
-
-    list.sort((a, b) {
-      switch (_sort) {
-        case _CustomerSort.nomeAz:
-          return a.nome.toLowerCase().compareTo(b.nome.toLowerCase());
-        case _CustomerSort.nomeZa:
-          return b.nome.toLowerCase().compareTo(a.nome.toLowerCase());
-        case _CustomerSort.codigo:
-          return a.codparc.compareTo(b.codparc);
-      }
-    });
-
-    return list;
+  void _onScroll() {
+    if (!_hasMore || _isLoading || _isLoadingMore) return;
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (pos.pixels >= pos.maxScrollExtent - 300) {
+      _loadPage(reset: false);
+    }
   }
 
-  /// Abre já com a carteira do vendedor logado.
-  Future<void> _loadCarteira() async {
+  void _onSearchChanged(String text) {
+    _debounce?.cancel();
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) {
+      if (_searchingApi) _loadPage(reset: true);
+      return;
+    }
+    if (trimmed.length == 1 && !RegExp(r'^\d$').hasMatch(trimmed)) return;
+    _debounce = Timer(
+      const Duration(milliseconds: 350),
+      () => _loadPage(reset: true),
+    );
+  }
+
+  String get _ativoParam => switch (_filter) {
+        _CustomerFilter.ativos => 'S',
+        _CustomerFilter.inativos => 'N',
+        _ => 'todos',
+      };
+
+  String? get _tipoParam => switch (_filter) {
+        _CustomerFilter.pj => 'J',
+        _CustomerFilter.pf => 'F',
+        _ => null,
+      };
+
+  String get _ordemParam => switch (_sort) {
+        _CustomerSort.nomeAz => 'az',
+        _CustomerSort.nomeZa => 'za',
+        _CustomerSort.codigo => 'cod',
+      };
+
+  Future<void> _loadPage({required bool reset}) async {
+    _debounce?.cancel();
     final codvend =
         widget.sellerId ?? getIt<MenuCubit>().user?.sellerId?.toInt();
     if (codvend == null) {
       setState(() => _message = 'Faça login novamente para ver sua carteira.');
       return;
     }
-    setState(() => _searchingApi = false);
-    await _run(() => _datasource.bySeller(codvend));
-  }
 
-  Future<void> _search() async {
+    final nextPage = reset ? 1 : _page + 1;
     final term = _searchController.text.trim();
-    if (term.isEmpty) {
-      await _loadCarteira();
-      return;
-    }
-    setState(() => _searchingApi = true);
-    await _run(() => _datasource.search(term));
-  }
+    final token = ++_requestToken;
 
-  Future<void> _run(Future<List<B2bCustomer>> Function() fetch) async {
     setState(() {
-      _isLoading = true;
-      _message = null;
+      _searchingApi = term.isNotEmpty;
+      if (reset) {
+        _isLoading = true;
+        _isLoadingMore = false;
+        _message = null;
+      } else {
+        _isLoadingMore = true;
+      }
     });
 
     try {
-      final result = await fetch();
-      if (!mounted) return;
+      final result = await _datasource.list(
+        search: term.isEmpty ? null : term,
+        ativo: _ativoParam,
+        tipo: _tipoParam,
+        comEmail: _filter == _CustomerFilter.comEmail,
+        ordem: _ordemParam,
+        pagina: nextPage,
+        limit: _pageSize,
+      );
+      if (!mounted || token != _requestToken) return;
       setState(() {
-        _customers = result;
-        _message = result.isEmpty ? 'Nenhum cliente encontrado.' : null;
+        _customers = reset ? result.items : [..._customers, ...result.items];
+        _total = result.total;
+        _page = result.pagina;
+        _totalPages = result.totalPaginas;
+        _message = _customers.isEmpty && _filter == _CustomerFilter.todos
+            ? 'Nenhum cliente encontrado.'
+            : null;
       });
     } on ServerException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _customers = [];
-        _message = e.message;
-      });
+      if (!mounted || token != _requestToken) return;
+      if (reset) {
+        setState(() {
+          _customers = [];
+          _total = 0;
+          _page = 1;
+          _totalPages = 1;
+          _message = e.message;
+        });
+      }
     } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _customers = [];
-        _message = 'Não foi possível carregar os clientes.';
-      });
+      if (!mounted || token != _requestToken) return;
+      if (reset) {
+        setState(() {
+          _customers = [];
+          _total = 0;
+          _page = 1;
+          _totalPages = 1;
+          _message = 'Não foi possível carregar os clientes.';
+        });
+      }
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted && token == _requestToken) {
+        setState(() {
+          _isLoading = false;
+          _isLoadingMore = false;
+        });
+      }
     }
   }
+
+  Future<void> _search() => _loadPage(reset: true);
 
   Future<void> _openCustomer(B2bCustomer customer) async {
     final changed = await Navigator.of(context).push<bool>(
@@ -164,7 +222,7 @@ class _CustomersListPageState extends State<CustomersListPage> {
       ),
     );
 
-    if (changed == true) await _search();
+    if (changed == true) await _loadPage(reset: true);
   }
 
   Future<void> _openForm() async {
@@ -173,8 +231,7 @@ class _CustomersListPageState extends State<CustomersListPage> {
     );
     if (created != null) {
       _searchController.clear();
-      setState(() => _searchingApi = false);
-      await _loadCarteira();
+      await _loadPage(reset: true);
     }
   }
 
@@ -215,7 +272,16 @@ class _CustomersListPageState extends State<CustomersListPage> {
       ),
     );
 
-    if (picked != null) setState(() => _sort = picked);
+    if (picked != null && picked != _sort) {
+      setState(() => _sort = picked);
+      await _loadPage(reset: true);
+    }
+  }
+
+  void _selectFilter(_CustomerFilter filter) {
+    if (_filter == filter) return;
+    setState(() => _filter = filter);
+    _loadPage(reset: true);
   }
 
   String _sortLabel(_CustomerSort sort) => switch (sort) {
@@ -233,20 +299,28 @@ class _CustomersListPageState extends State<CustomersListPage> {
         _CustomerFilter.comEmail => 'Com e-mail',
       };
 
-  /// "4 na carteira" no topo; na busca, quantos a API achou.
-  String? _subtitle(int visibleCount) {
-    final total = _customers.length;
-    if (total == 0) return null;
-    if (_searchingApi) {
-      return total == 1 ? '1 encontrado' : '$total encontrados';
+  String _formatCount(int n) {
+    final s = n.toString();
+    final buf = StringBuffer();
+    for (var i = 0; i < s.length; i++) {
+      if (i > 0 && (s.length - i) % 3 == 0) buf.write('.');
+      buf.write(s[i]);
     }
-    return '$total na carteira'
-        '${visibleCount != total ? ' · $visibleCount exibidos' : ''}';
+    return buf.toString();
+  }
+
+  /// Total real na carteira ou encontrados na busca.
+  String? _subtitle() {
+    if (_total == 0) return null;
+    final formatted = _formatCount(_total);
+    if (_searchingApi) {
+      return _total == 1 ? '1 encontrado' : '$formatted encontrados';
+    }
+    return '$formatted na carteira';
   }
 
   @override
   Widget build(BuildContext context) {
-    final visible = _visibleCustomers;
     final bottomPad = widget.embeddedInSellerShell
         ? SellerShellInsets.contentBreathing
         : SellerShellInsets.of(context).contentBottomPadding(hasFab: true);
@@ -295,7 +369,7 @@ class _CustomersListPageState extends State<CustomersListPage> {
           children: [
             _DarkTop(
               title: spec.title,
-              subtitle: _subtitle(visible.length),
+              subtitle: _subtitle(),
               showBack: showBack,
               onBack: () {
                 if (Navigator.canPop(context)) Navigator.of(context).pop();
@@ -306,30 +380,25 @@ class _CustomersListPageState extends State<CustomersListPage> {
                 hint: 'Código, CNPJ/CPF ou razão social',
                 onSubmitted: (_) => _search(),
                 onSearch: _search,
-                onChanged: (text) {
-                  // Apagou a busca: volta para a carteira.
-                  if (text.trim().isEmpty && _searchingApi) _loadCarteira();
-                },
+                onChanged: _onSearchChanged,
               ),
             ),
-            if (!_searchingApi)
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                child: Row(
-                  children: [
-                    for (final filter in _CustomerFilter.values) ...[
-                      if (filter != _CustomerFilter.values.first)
-                        const Gap(8),
-                      SoPill(
-                        label: _filterLabel(filter),
-                        active: _filter == filter,
-                        onTap: () => setState(() => _filter = filter),
-                      ),
-                    ],
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+              child: Row(
+                children: [
+                  for (final filter in _CustomerFilter.values) ...[
+                    if (filter != _CustomerFilter.values.first) const Gap(8),
+                    SoPill(
+                      label: _filterLabel(filter),
+                      active: _filter == filter,
+                      onTap: () => _selectFilter(filter),
+                    ),
                   ],
-                ),
+                ],
               ),
+            ),
             if (_isLoading)
               const Padding(
                 padding: EdgeInsets.only(top: 8),
@@ -345,12 +414,11 @@ class _CustomersListPageState extends State<CustomersListPage> {
                       message: _message!,
                       onAdd: _openForm,
                     )
-                  : visible.isEmpty
+                  : _customers.isEmpty && !_isLoading
                       ? _EmptyState(
                           message: 'Nenhum cliente com esse filtro.',
                           onAdd: _filter != _CustomerFilter.todos
-                              ? () => setState(
-                                  () => _filter = _CustomerFilter.todos)
+                              ? () => _selectFilter(_CustomerFilter.todos)
                               : null,
                           actionLabel: _filter != _CustomerFilter.todos
                               ? 'Limpar filtros'
@@ -358,16 +426,35 @@ class _CustomersListPageState extends State<CustomersListPage> {
                         )
                       : RefreshIndicator(
                           color: SoColor.primary,
-                          onRefresh: _searchingApi ? _search : _loadCarteira,
+                          onRefresh: () => _loadPage(reset: true),
                           child: ListView.separated(
+                            controller: _scrollController,
                             padding:
                                 EdgeInsets.fromLTRB(20, 14, 20, bottomPad),
-                            itemCount: visible.length,
+                            itemCount: _customers.length + (_isLoadingMore ? 1 : 0),
                             separatorBuilder: (_, __) => const Gap(10),
-                            itemBuilder: (context, index) => _CustomerTile(
-                              customer: visible[index],
-                              onTap: () => _openCustomer(visible[index]),
-                            ),
+                            itemBuilder: (context, index) {
+                              if (index >= _customers.length) {
+                                return const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 16),
+                                  child: Center(
+                                    child: SizedBox(
+                                      width: 22,
+                                      height: 22,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.5,
+                                        color: SoColor.primary,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }
+                              final customer = _customers[index];
+                              return _CustomerTile(
+                                customer: customer,
+                                onTap: () => _openCustomer(customer),
+                              );
+                            },
                           ),
                         ),
             ),

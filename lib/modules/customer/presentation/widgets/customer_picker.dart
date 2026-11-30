@@ -39,15 +39,20 @@ class CustomerPicker extends StatefulWidget {
 }
 
 class _CustomerPickerState extends State<CustomerPicker> {
+  static const _pageSize = 50;
+
   late final CustomerB2bDatasource _datasource;
   final _searchController = TextEditingController();
+  final _scrollController = ScrollController();
 
   List<B2bCustomer> _customers = [];
+  int _page = 1;
+  int _totalPages = 1;
   bool _isLoading = true;
+  bool _isLoadingMore = false;
   String? _message;
 
-  /// Ligado quando a lista saiu da carteira baixada, e não da API. Importa
-  /// dizer: cliente cadastrado hoje ainda não está aí.
+  /// Ligado quando a lista saiu da carteira baixada (fallback sem rede).
   bool _doAparelho = false;
 
   /// A busca sai a cada tecla, então espera a digitação parar antes de ir ao
@@ -59,18 +64,32 @@ class _CustomerPickerState extends State<CustomerPicker> {
   /// lista mostraria o resultado de um termo que o vendedor já apagou.
   int _buscaAtual = 0;
 
+  bool get _hasMore => !_doAparelho && _page < _totalPages;
+
   @override
   void initState() {
     super.initState();
     _datasource = CustomerB2bDatasource(restClient: getIt<RestClient>());
-    _run(() => _datasource.bySeller(widget.sellerId));
+    _scrollController.addListener(_onScroll);
+    _carregar(reset: true);
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_hasMore || _isLoading || _isLoadingMore) return;
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (pos.pixels >= pos.maxScrollExtent - 250) {
+      _carregar(reset: false);
+    }
   }
 
   void _onChanged(String _) {
@@ -80,73 +99,76 @@ class _CustomerPickerState extends State<CustomerPicker> {
 
   Future<void> _search() async {
     _debounce?.cancel();
-    final term = _searchController.text.trim();
-    await _run(
-      () => term.isEmpty
-          ? _datasource.bySeller(widget.sellerId)
-          : _datasource.search(term),
-      termoLocal: term,
-    );
+    await _carregar(reset: true);
   }
 
-  /// Carteira baixada manda. A regra do app é essa: a internet serve para
-  /// puxar a carga de manhã e enviar os pedidos no fim do dia — no meio, tudo
-  /// sai do aparelho, que além de funcionar sem sinal responde na hora.
-  ///
-  /// A rede só entra quando não há carteira baixada.
-  Future<void> _run(
-    Future<List<B2bCustomer>> Function() fetch, {
-    String termoLocal = '',
-  }) async {
+  /// Consulta a API paginada (`GET /customers/lista`) para alcançar todos os
+  /// clientes disponíveis ao vendedor/promotor; sem conexão, cai para a
+  /// carteira própria baixada no aparelho.
+  Future<void> _carregar({required bool reset}) async {
     final busca = ++_buscaAtual;
+    final term = _searchController.text.trim();
+    final nextPage = reset ? 1 : _page + 1;
 
     setState(() {
-      _isLoading = true;
-      _message = null;
+      if (reset) {
+        _isLoading = true;
+        _isLoadingMore = false;
+        _message = null;
+      } else {
+        _isLoadingMore = true;
+      }
     });
 
     try {
-      if (await _temCarteiraLocal()) {
-        final achou = await _daCarteiraLocal(termoLocal, busca);
-        if (achou || termoLocal.isEmpty) return;
-
-        // A carteira baixada vem com no máximo 5.000 clientes, e o promotor
-        // vê todos (38 mil): o que ficou de fora só a API acha. Sem rede,
-        // fica o "Nenhum cliente encontrado" do aparelho.
-        try {
-          final daApi = await fetch();
-          if (!_ehAAtual(busca) || daApi.isEmpty) return;
-          setState(() {
-            _doAparelho = false;
-            _customers = daApi;
-            _message = null;
-          });
-        } catch (_) {}
-        return;
-      }
-
-      final result = await fetch();
+      final result = await _datasource.list(
+        search: term.isEmpty ? null : term,
+        ativo: 'S',
+        pagina: nextPage,
+        limit: _pageSize,
+      );
       if (!_ehAAtual(busca)) return;
       setState(() {
         _doAparelho = false;
-        _customers = result;
-        _message = result.isEmpty ? 'Nenhum cliente encontrado.' : null;
+        _customers = reset ? result.items : [..._customers, ...result.items];
+        _page = result.pagina;
+        _totalPages = result.totalPaginas;
+        _message = _customers.isEmpty ? 'Nenhum cliente encontrado.' : null;
       });
     } on ServerException catch (e) {
       if (!_ehAAtual(busca)) return;
-      setState(() {
-        _customers = [];
-        _message = e.message;
-      });
+      if (reset) {
+        setState(() {
+          _doAparelho = false;
+          _customers = [];
+          _page = 1;
+          _totalPages = 1;
+          _message = e.message;
+        });
+      }
     } catch (_) {
       if (!_ehAAtual(busca)) return;
+      if (!reset) return;
+      if (await _temCarteiraLocal()) {
+        await _daCarteiraLocal(term, busca);
+        return;
+      }
+      if (!_ehAAtual(busca)) return;
       setState(() {
+        _doAparelho = false;
         _customers = [];
+        _page = 1;
+        _totalPages = 1;
         _message = 'Sem conexão e sem carteira no aparelho.\n'
             'Baixe o catálogo na aba Produtos enquanto tem internet.';
       });
     } finally {
-      if (_ehAAtual(busca)) setState(() => _isLoading = false);
+      if (_ehAAtual(busca)) {
+        setState(() {
+          _isLoading = false;
+          _isLoadingMore = false;
+        });
+      }
     }
   }
 
@@ -162,15 +184,17 @@ class _CustomerPickerState extends State<CustomerPicker> {
     }
   }
 
-  /// Verdadeiro quando achou algum cliente no aparelho.
-  Future<bool> _daCarteiraLocal(String termo, int busca) async {
+  /// Fallback offline usando a carteira própria baixada no SQLite.
+  Future<void> _daCarteiraLocal(String termo, int busca) async {
     final linhas = await CatalogLocalDatasource().clientes(
       termo: termo.isEmpty ? null : termo,
     );
 
-    if (!_ehAAtual(busca)) return true;
+    if (!_ehAAtual(busca)) return;
     setState(() {
-      _doAparelho = linhas.isNotEmpty;
+      _doAparelho = true;
+      _page = 1;
+      _totalPages = 1;
       _customers = linhas
           .map((l) => B2bCustomer(
                 codparc: l['codparc'] as int,
@@ -180,8 +204,6 @@ class _CustomerPickerState extends State<CustomerPicker> {
           .toList();
       _message = _customers.isEmpty ? 'Nenhum cliente encontrado.' : null;
     });
-
-    return linhas.isNotEmpty;
   }
 
   @override
@@ -220,8 +242,21 @@ class _CustomerPickerState extends State<CustomerPicker> {
                   ),
                 )
               : ListView.builder(
-                  itemCount: _customers.length,
+                  controller: _scrollController,
+                  itemCount: _customers.length + (_isLoadingMore ? 1 : 0),
                   itemBuilder: (context, index) {
+                    if (index >= _customers.length) {
+                      return const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 16),
+                        child: Center(
+                          child: SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        ),
+                      );
+                    }
                     final customer = _customers[index];
                     return ListTile(
                       title: Text(

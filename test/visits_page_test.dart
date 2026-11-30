@@ -251,16 +251,22 @@ void main() {
     testWidgets('buscar cliente preenche nome, telefone e vincula',
         (tester) async {
       final client = FakeRestClient(getResponses: {
-        '/customers/seller/49': [
-          {
-            'codparc': 21270,
-            'nomeparc': 'Auto Eletrica Centroeste',
-            'razaosocial': 'GARUZI E GARUZI LTDA - ME',
-            'cgc_cpf': '00194945000191',
-            'telefone': '6436561409',
-            'endereco': {'cep': '75813000'},
-          },
-        ],
+        '/customers/lista': {
+          'items': [
+            {
+              'codparc': 21270,
+              'nomeparc': 'Auto Eletrica Centroeste',
+              'razaosocial': 'GARUZI E GARUZI LTDA - ME',
+              'cgc_cpf': '00194945000191',
+              'telefone': '6436561409',
+              'endereco': {'cep': '75813000'},
+            },
+          ],
+          'total': 1,
+          'pagina': 1,
+          'limit': 50,
+          'total_paginas': 1,
+        },
       });
       register(client);
       // Tamanho de celular: no design o telefone fica no card Detalhes, abaixo
@@ -289,7 +295,15 @@ void main() {
 
     testWidgets('desfazer o vinculo mantem os dados digitados', (tester) async {
       register(FakeRestClient(
-        getResponses: {'/customers/seller/49': []},
+        getResponses: {
+          '/customers/lista': {
+            'items': [],
+            'total': 0,
+            'pagina': 1,
+            'limit': 50,
+            'total_paginas': 1,
+          },
+        },
       ));
 
       await tester.pumpWidget(MaterialApp(
