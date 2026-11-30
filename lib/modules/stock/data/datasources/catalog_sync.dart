@@ -230,9 +230,12 @@ class CatalogSync {
     // Baixa apenas a carteira própria do vendedor/assessor/promotor (sem
     // expandir promotor para a base inteira), paginando caso passe de 5.000.
     const loteMax = 5000;
+    // Teto de páginas (100 mil clientes): API que ignore `pagina` devolveria
+    // sempre o mesmo lote cheio e o laço não acabaria.
+    const paginasMax = 20;
     final todos = <Map<String, dynamic>>[];
     var pagina = 1;
-    while (true) {
+    while (pagina <= paginasMax) {
       final resposta = await restClient.get(
         '/customers/seller/$codvend',
         queryParameters: {
