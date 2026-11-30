@@ -41,6 +41,9 @@ class CustomerPicker extends StatefulWidget {
 class _CustomerPickerState extends State<CustomerPicker> {
   static const _pageSize = 50;
 
+  /// Teto de espera pela API quando há carteira baixada para cair.
+  static const _esperaComCarteira = Duration(seconds: 10);
+
   late final CustomerB2bDatasource _datasource;
   final _searchController = TextEditingController();
   final _scrollController = ScrollController();
@@ -121,12 +124,18 @@ class _CustomerPickerState extends State<CustomerPicker> {
     });
 
     try {
-      final result = await _datasource.list(
+      // Com carteira baixada, não espera os 60 s do Dio para concluir que
+      // está sem sinal: passou do teto, usa a carteira do aparelho.
+      final temCarteira = reset && await _temCarteiraLocal();
+      if (!_ehAAtual(busca)) return;
+      final pedido = _datasource.list(
         search: term.isEmpty ? null : term,
         ativo: 'S',
         pagina: nextPage,
         limit: _pageSize,
       );
+      final result =
+          temCarteira ? await pedido.timeout(_esperaComCarteira) : await pedido;
       if (!_ehAAtual(busca)) return;
       setState(() {
         _doAparelho = false;
@@ -137,6 +146,12 @@ class _CustomerPickerState extends State<CustomerPicker> {
       });
     } on ServerException catch (e) {
       if (!_ehAAtual(busca)) return;
+      // O RestClient transforma falta de rede (sem resposta) em
+      // ServerException com statusCode 0: é offline, não erro do servidor.
+      if (e.statusCode == 0) {
+        if (reset) await _semRede(term, busca);
+        return;
+      }
       if (reset) {
         setState(() {
           _doAparelho = false;
@@ -148,20 +163,7 @@ class _CustomerPickerState extends State<CustomerPicker> {
       }
     } catch (_) {
       if (!_ehAAtual(busca)) return;
-      if (!reset) return;
-      if (await _temCarteiraLocal()) {
-        await _daCarteiraLocal(term, busca);
-        return;
-      }
-      if (!_ehAAtual(busca)) return;
-      setState(() {
-        _doAparelho = false;
-        _customers = [];
-        _page = 1;
-        _totalPages = 1;
-        _message = 'Sem conexão e sem carteira no aparelho.\n'
-            'Baixe o catálogo na aba Produtos enquanto tem internet.';
-      });
+      if (reset) await _semRede(term, busca);
     } finally {
       if (_ehAAtual(busca)) {
         setState(() {
@@ -170,6 +172,23 @@ class _CustomerPickerState extends State<CustomerPicker> {
         });
       }
     }
+  }
+
+  /// Sem rede: lista a carteira baixada ou orienta a baixar.
+  Future<void> _semRede(String term, int busca) async {
+    if (await _temCarteiraLocal()) {
+      await _daCarteiraLocal(term, busca);
+      return;
+    }
+    if (!_ehAAtual(busca)) return;
+    setState(() {
+      _doAparelho = false;
+      _customers = [];
+      _page = 1;
+      _totalPages = 1;
+      _message = 'Sem conexão e sem carteira no aparelho.\n'
+          'Baixe o catálogo na aba Produtos enquanto tem internet.';
+    });
   }
 
   /// Falso quando o vendedor já digitou de novo: o resultado é de um termo
