@@ -227,19 +227,30 @@ class CatalogSync {
 
     aoProgredir?.call(const SyncProgress('Clientes', 0));
 
-    // Carteira inteira, não a primeira página: sem o cliente no aparelho o
-    // vendedor não consegue nem escolher para quem vender.
-    final clientes = await restClient.get(
-      '/customers/seller/$codvend',
-      queryParameters: {'limit': 5000},
-    );
-    await local.salvarClientes(
-      (clientes as List).cast<Map<String, dynamic>>(),
-    );
+    // Baixa apenas a carteira própria do vendedor/assessor/promotor (sem
+    // expandir promotor para a base inteira), paginando caso passe de 5.000.
+    const loteMax = 5000;
+    final todos = <Map<String, dynamic>>[];
+    var pagina = 1;
+    while (true) {
+      final resposta = await restClient.get(
+        '/customers/seller/$codvend',
+        queryParameters: {
+          'limit': loteMax,
+          'pagina': pagina,
+          'propria': 'true',
+        },
+      );
+      final lote = (resposta as List).cast<Map<String, dynamic>>();
+      todos.addAll(lote);
+      aoProgredir?.call(SyncProgress('Clientes', todos.length));
+      if (lote.length < loteMax) break;
+      pagina++;
+    }
 
-    aoProgredir?.call(
-      SyncProgress('Clientes', (clientes).length, (clientes).length),
-    );
+    await local.salvarClientes(todos);
+
+    aoProgredir?.call(SyncProgress('Clientes', todos.length, todos.length));
 
     final negociacoes = await restClient.get(
       '/negotiations',

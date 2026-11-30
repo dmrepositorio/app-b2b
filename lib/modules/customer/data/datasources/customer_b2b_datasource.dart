@@ -98,6 +98,25 @@ class B2bAddress {
       ].join(' • ');
 }
 
+/// Página retornada por `GET /customers/lista`.
+class B2bCustomerPage {
+  final List<B2bCustomer> items;
+  final int total;
+  final int pagina;
+  final int limit;
+  final int totalPaginas;
+
+  const B2bCustomerPage({
+    required this.items,
+    required this.total,
+    required this.pagina,
+    required this.limit,
+    required this.totalPaginas,
+  });
+
+  bool get temMais => pagina < totalPaginas;
+}
+
 /// Acesso aos endpoints de cliente da api-b2b.
 ///
 /// Não usa o CustomerRemoteDataSource porque aquele fala o contrato da API
@@ -107,23 +126,85 @@ class CustomerB2bDatasource {
 
   const CustomerB2bDatasource({required this.restClient});
 
+  /// Listagem e busca paginada da carteira (`GET /customers/lista`), com
+  /// contagem total, filtros e ordenação aplicados no ERP.
+  Future<B2bCustomerPage> list({
+    String? search,
+    String ativo = 'todos',
+    String? tipo,
+    bool comEmail = false,
+    String ordem = 'az',
+    int pagina = 1,
+    int limit = 50,
+  }) async {
+    final termo = search?.trim() ?? '';
+    final response = await restClient.get(
+      '/customers/lista',
+      queryParameters: {
+        'ativo': ativo,
+        'ordem': ordem,
+        'pagina': pagina,
+        'limit': limit,
+        if (termo.isNotEmpty) 'search': termo,
+        if (tipo != null) 'tipo': tipo,
+        if (comEmail) 'com_email': 'true',
+      },
+    ) as Map<String, dynamic>;
+
+    final items = _parseList(response['items'] as List? ?? const []);
+    final total = int.tryParse('${response['total']}') ?? items.length;
+    final pag = int.tryParse('${response['pagina']}') ?? pagina;
+    final lim = int.tryParse('${response['limit']}') ?? limit;
+    final totalPaginas = int.tryParse('${response['total_paginas']}') ?? 1;
+
+    return B2bCustomerPage(
+      items: items,
+      total: total,
+      pagina: pag,
+      limit: lim,
+      totalPaginas: totalPaginas,
+    );
+  }
+
   /// Busca por código, CNPJ/CPF ou razão social. Lança ServerException
   /// com "Cliente não encontrado" quando não há resultado (404 da API).
-  Future<List<B2bCustomer>> search(String term) async {
+  Future<List<B2bCustomer>> search(
+    String term, {
+    String? ativo,
+    int? limit,
+    int? pagina,
+  }) async {
     final response = await restClient.get(
       '/customers',
-      queryParameters: {'search': term},
+      queryParameters: {
+        'search': term,
+        if (ativo != null) 'ativo': ativo,
+        if (limit != null) 'limit': limit,
+        if (pagina != null) 'pagina': pagina,
+      },
     );
 
-    return (response as List)
-        .map((e) => B2bCustomer.fromJson(e as Map<String, dynamic>))
-        .toList();
+    return _parseList(response);
   }
 
   /// Clientes da carteira do vendedor (`GET /customers/seller/:codvend`).
-  Future<List<B2bCustomer>> bySeller(int codvend) async {
+  Future<List<B2bCustomer>> bySeller(
+    int codvend, {
+    int? limit,
+    int? pagina,
+    String? ativo,
+    bool propria = false,
+  }) async {
     return _parseList(
-      await restClient.get('/customers/seller/$codvend'),
+      await restClient.get(
+        '/customers/seller/$codvend',
+        queryParameters: {
+          if (limit != null) 'limit': limit,
+          if (pagina != null) 'pagina': pagina,
+          if (ativo != null) 'ativo': ativo,
+          if (propria) 'propria': 'true',
+        },
+      ),
     );
   }
 
