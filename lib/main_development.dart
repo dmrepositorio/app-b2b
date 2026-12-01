@@ -8,6 +8,7 @@ import 'package:firebase_core/firebase_core.dart';
 
 // Project imports:
 import 'package:app_jspecas/app.dart';
+import 'package:app_jspecas/core/sentry_log/sentry_event_filter.dart';
 import 'package:app_jspecas/firebase_options_dev.dart';
 import 'package:app_jspecas/injection_container.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
@@ -36,6 +37,7 @@ void main() async {
       options.debug = true;
       options.diagnosticLevel = SentryLevel.debug;
       options.sendDefaultPii = true;
+      options.beforeSend = filterSentryEvent;
     },
     appRunner: () async {
       WidgetsFlutterBinding.ensureInitialized();
