@@ -7,6 +7,7 @@ class ServerException extends Equatable implements Exception {
   final String message;
   final String? traceId;
   final bool show;
+  final String? path;
 
   const ServerException({
     required this.statusCode,
@@ -14,7 +15,11 @@ class ServerException extends Equatable implements Exception {
     required this.message,
     this.show = true,
     this.traceId,
+    this.path,
   });
+
+  /// Indica falha de transporte/rede sem resposta HTTP do servidor.
+  bool get isNetworkError => statusCode == 0;
 
   @override
   List<Object?> get props => [
@@ -23,7 +28,17 @@ class ServerException extends Equatable implements Exception {
         message,
         traceId,
         show,
+        path,
       ];
+
+  @override
+  String toString() {
+    final rota = path;
+    if (rota != null && rota.isNotEmpty) {
+      return 'ServerException(statusCode: $statusCode, rota: $rota, title: $title)';
+    }
+    return 'ServerException(statusCode: $statusCode, title: $title)';
+  }
 }
 
 class CacheException extends Equatable implements Exception {
