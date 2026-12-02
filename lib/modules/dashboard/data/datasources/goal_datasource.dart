@@ -22,10 +22,11 @@ class SalesGoal {
 
   /// Pedidos digitados em qualquer status, hoje e no mês. O ERP só conta
   /// pedido liberado (a faturar) ou faturado (venda); o recém-feito fica aqui.
-  final int pedidosHoje;
-  final double pedidosHojeValor;
-  final int pedidosMes;
-  final double pedidosMesValor;
+  /// Nulos quando ausentes na resposta — a tela mostra `—`, nunca `0`.
+  final int? pedidosHoje;
+  final double? pedidosHojeValor;
+  final int? pedidosMes;
+  final double? pedidosMesValor;
 
   /// Dia da carga no ERP. Nulo quando o vendedor não aparece na carga.
   /// A carga é diária, então uma data velha significa número velho.
@@ -45,10 +46,10 @@ class SalesGoal {
     this.pedidosFaturar = 0,
     this.devolucaoMes = 0,
     this.excedenteMes = 0,
-    this.pedidosHoje = 0,
-    this.pedidosHojeValor = 0,
-    this.pedidosMes = 0,
-    this.pedidosMesValor = 0,
+    this.pedidosHoje,
+    this.pedidosHojeValor,
+    this.pedidosMes,
+    this.pedidosMesValor,
     this.datamov,
     this.atualizadoEm,
   });
@@ -81,12 +82,18 @@ class SalesGoal {
           double.tryParse(json['devolucao_mes']?.toString() ?? '') ?? 0,
       excedenteMes:
           double.tryParse(json['excedente_mes']?.toString() ?? '') ?? 0,
-      pedidosHoje: int.tryParse(json['pedidos_hoje']?.toString() ?? '') ?? 0,
-      pedidosHojeValor:
-          double.tryParse(json['pedidos_hoje_valor']?.toString() ?? '') ?? 0,
-      pedidosMes: int.tryParse(json['pedidos_mes']?.toString() ?? '') ?? 0,
-      pedidosMesValor:
-          double.tryParse(json['pedidos_mes_valor']?.toString() ?? '') ?? 0,
+      pedidosHoje: json['pedidos_hoje'] == null
+          ? null
+          : int.tryParse(json['pedidos_hoje'].toString()),
+      pedidosHojeValor: json['pedidos_hoje_valor'] == null
+          ? null
+          : double.tryParse(json['pedidos_hoje_valor'].toString()),
+      pedidosMes: json['pedidos_mes'] == null
+          ? null
+          : int.tryParse(json['pedidos_mes'].toString()),
+      pedidosMesValor: json['pedidos_mes_valor'] == null
+          ? null
+          : double.tryParse(json['pedidos_mes_valor'].toString()),
       datamov: datamov == null ? null : DateTime.tryParse(datamov),
       atualizadoEm:
           atualizado == null ? null : DateTime.tryParse(atualizado),

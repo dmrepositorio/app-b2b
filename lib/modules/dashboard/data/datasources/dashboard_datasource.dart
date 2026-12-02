@@ -62,13 +62,31 @@ class SellerDashboard {
 
 class DashboardDatasource {
   final RestClient restClient;
+  final DateTime Function()? agora;
 
-  const DashboardDatasource({required this.restClient});
+  const DashboardDatasource({required this.restClient, this.agora});
 
-  Future<SellerDashboard> bySeller(int sellerId) async {
+  /// Formata ano e mês no contrato da API: `AAAA-MM`.
+  static String formatarMesParam(DateTime mes) =>
+      '${mes.year.toString().padLeft(4, '0')}-${mes.month.toString().padLeft(2, '0')}';
+
+  /// Compara apenas ano e mês entre duas datas.
+  static bool mesmoMes(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month;
+
+  /// Busca o painel do vendedor. Para manter compatibilidade com a API
+  /// publicada na loja, só envia `mes=AAAA-MM` quando [mes] for diferente
+  /// do mês corrente (no fuso local do aparelho).
+  Future<SellerDashboard> bySeller(int sellerId, {DateTime? mes}) async {
+    final hoje = (agora ?? DateTime.now)();
+    final queryParameters = <String, dynamic>{'seller_id': sellerId};
+    if (mes != null && !mesmoMes(mes, hoje)) {
+      queryParameters['mes'] = formatarMesParam(mes);
+    }
+
     final response = await restClient.get(
       '/dashboard/seller',
-      queryParameters: {'seller_id': sellerId},
+      queryParameters: queryParameters,
     );
 
     return SellerDashboard.fromJson(response as Map<String, dynamic>);
