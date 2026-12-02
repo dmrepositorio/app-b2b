@@ -284,10 +284,11 @@ class SimilarProductsStrip extends StatelessWidget {
       );
     }
 
-    // Foto + código + descrição em 2 linhas + preço + seletor. Com 196 o
-    // card estourava 27px — mais ainda com fonte maior no aparelho.
+    // Foto + código + descrição em 2 linhas + preço + estoque + seletor. Com
+    // 196 o card estourava 27px — com a linha de estoque e fonte maior no
+    // aparelho, 260 mantém todos os cards na mesma altura sem overflow.
     return SizedBox(
-      height: 236,
+      height: 260,
       child: ListView.separated(
         padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
         scrollDirection: Axis.horizontal,
@@ -322,6 +323,11 @@ class SimilarProductCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final passo = produto.agrupamentoMinimo ?? 1;
+    final temSaldo = produto.disponivel > 0;
+    final unidade = produto.unidade?.trim() ?? '';
+    final textoEstoque = temSaldo
+        ? 'Estoque ${produto.disponivel.toStringAsFixed(0)}${unidade.isEmpty ? '' : ' $unidade'}'
+        : 'Sem estoque';
 
     return InkWell(
       onTap: onTap,
@@ -384,6 +390,17 @@ class SimilarProductCard extends StatelessWidget {
                 fontWeight: FontWeight.w700,
               ),
             ),
+            if (produto.estoqueInformado) ...[
+              const Gap(2),
+              Text(
+                textoEstoque,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: temSaldo ? Colors.green.shade800 : theme.disabledColor,
+                ),
+              ),
+            ],
             const Spacer(),
             _stepper(
               quantidade: quantidade,
