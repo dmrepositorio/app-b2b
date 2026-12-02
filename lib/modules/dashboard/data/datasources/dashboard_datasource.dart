@@ -66,6 +66,13 @@ class DashboardDatasource {
 
   const DashboardDatasource({required this.restClient, this.agora});
 
+  /// Offset fixo de Brasília (UTC-3; sem horário de verão desde 2019).
+  static const Duration _offsetBrasilia = Duration(hours: 3);
+
+  /// Converte um instante para a data/hora civil em Brasília (UTC-3).
+  static DateTime emBrasilia(DateTime instante) =>
+      instante.toUtc().subtract(_offsetBrasilia);
+
   /// Formata ano e mês no contrato da API: `AAAA-MM`.
   static String formatarMesParam(DateTime mes) =>
       '${mes.year.toString().padLeft(4, '0')}-${mes.month.toString().padLeft(2, '0')}';
@@ -76,9 +83,9 @@ class DashboardDatasource {
 
   /// Busca o painel do vendedor. Para manter compatibilidade com a API
   /// publicada na loja, só envia `mes=AAAA-MM` quando [mes] for diferente
-  /// do mês corrente (no fuso local do aparelho).
+  /// do mês corrente (em Brasília, UTC-3).
   Future<SellerDashboard> bySeller(int sellerId, {DateTime? mes}) async {
-    final hoje = (agora ?? DateTime.now)();
+    final hoje = emBrasilia((agora ?? DateTime.now)());
     final queryParameters = <String, dynamic>{'seller_id': sellerId};
     if (mes != null && !mesmoMes(mes, hoje)) {
       queryParameters['mes'] = formatarMesParam(mes);

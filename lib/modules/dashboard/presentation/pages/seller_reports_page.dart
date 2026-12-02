@@ -91,7 +91,9 @@ class _SellerReportsPageState extends State<SellerReportsPage> {
   @override
   void initState() {
     super.initState();
-    final ref = (widget.agora ?? DateTime.now)();
+    final ref = DashboardDatasource.emBrasilia(
+      (widget.agora ?? DateTime.now)(),
+    );
     _mesAtual = DateTime(ref.year, ref.month, 1);
     _meses = SellerReportsPage.ultimosDozeMeses(_mesAtual);
     _mesSelecionado = _meses.first;
@@ -220,7 +222,7 @@ class _SellerReportsPageState extends State<SellerReportsPage> {
   @override
   Widget build(BuildContext context) {
     final meta = _dashboard?.meta;
-    final temDados = meta != null && meta.temMeta;
+    final temDados = meta != null && !meta.semLinha;
 
     return SellerFlowScaffold(
       title: 'Relatórios',
@@ -400,9 +402,35 @@ class _SellerReportsPageState extends State<SellerReportsPage> {
   Widget _cardMeta(SalesGoal meta) {
     final visitas = _dashboard?.visitasAgendadas ?? 0;
     final theme = Theme.of(context);
-    final pct = meta.percentual ?? (meta.progresso * 100);
     final titulo = _mesEhAtual ? 'Meta do mês' : 'Meta de $_mesSelecionadoExtenso';
     final rotuloVisitas = _mesEhAtual ? 'Visitas agendadas' : 'Visitas no mês';
+
+    if (!meta.temMeta) {
+      return SellerFlowCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              titulo,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const Gap(8),
+            Text(
+              'Vendedor sem meta cadastrada no ERP.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: MaterialTheme.neutral600,
+              ),
+            ),
+            const Gap(12),
+            _chip(rotuloVisitas, '$visitas'),
+          ],
+        ),
+      );
+    }
+
+    final pct = meta.percentual ?? (meta.progresso * 100);
 
     return SellerFlowCard(
       child: Column(
