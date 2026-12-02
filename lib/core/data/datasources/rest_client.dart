@@ -77,11 +77,47 @@ abstract class RestClient {
 }
 
 class RestClientImpl implements RestClient {
+  static final _versaoApi = RegExp(r'^v\d+$', caseSensitive: false);
+  static final _temDigito = RegExp(r'\d');
+
   late final Dio client;
 
   RestClientImpl({
     required this.client,
   });
+
+  /// Formata método e caminho da requisição para diagnóstico, sem query string,
+  /// host, credenciais, identificadores dinâmicos nem dado pessoal.
+  static String formatarRota(String method, String rawPath) {
+    final metodo = method.trim().toUpperCase();
+    final semQueryOuFrag = rawPath.split('?').first.split('#').first;
+    final uri = Uri.tryParse(semQueryOuFrag);
+    final apenasCaminho = uri != null
+        ? uri.path
+        : (semQueryOuFrag.contains('://')
+            ? '/${semQueryOuFrag.split('://').last.split('/').skip(1).join('/')}'
+            : semQueryOuFrag);
+
+    final segmentos = apenasCaminho.split('/').where((s) => s.isNotEmpty);
+    final limpos = <String>[];
+    for (final segmento in segmentos) {
+      final ehVersao = _versaoApi.hasMatch(segmento);
+      final ehSensivel = !ehVersao &&
+          (_temDigito.hasMatch(segmento) ||
+              segmento.contains('@') ||
+              segmento.contains('%'));
+      if (ehSensivel) {
+        if (limpos.isEmpty || limpos.last != ':id') {
+          limpos.add(':id');
+        }
+      } else {
+        limpos.add(segmento);
+      }
+    }
+
+    final caminho = limpos.isEmpty ? '/' : '/${limpos.join('/')}';
+    return metodo.isEmpty ? caminho : '$metodo $caminho';
+  }
 
   @override
   Future<dynamic> get(
@@ -90,6 +126,8 @@ class RestClientImpl implements RestClient {
     Map<String, dynamic>? headers,
   }) async {
     return _handleRequest(
+      method: 'GET',
+      path: path,
       request: () async {
         return await client.get(
           path,
@@ -112,6 +150,8 @@ class RestClientImpl implements RestClient {
     body,
   }) async {
     return _handleRequest(
+      method: 'POST',
+      path: path,
       request: () async {
         return await client.post(
           path,
@@ -135,6 +175,8 @@ class RestClientImpl implements RestClient {
     body,
   }) async {
     return _handleRequest(
+      method: 'PATCH',
+      path: path,
       request: () async {
         return await client.patch(
           path,
@@ -153,6 +195,8 @@ class RestClientImpl implements RestClient {
     Map<String, dynamic>? headers,
   }) async {
     return _handleRequest(
+      method: 'DELETE',
+      path: path,
       request: () async {
         return await client.delete(
           path,
@@ -170,6 +214,8 @@ class RestClientImpl implements RestClient {
     body,
   }) async {
     return _handleRequest(
+      method: 'PUT',
+      path: path,
       request: () async {
         return await client.put(
           path,
@@ -186,9 +232,12 @@ class RestClientImpl implements RestClient {
   }
 
   Future<dynamic> _handleRequest({
+    required String method,
+    required String path,
     required Future<Response<dynamic>> Function() request,
     bool isDownload = false,
   }) async {
+    final rota = formatarRota(method, path);
     try {
       final response = await request();
 
@@ -250,6 +299,7 @@ class RestClientImpl implements RestClient {
               message: apiResponse.error ?? 'Erro desconhecido',
               show: apiResponse.show,
               traceId: apiResponse.traceId,
+              path: rota,
             );
           case 401:
             throw ServerException(
@@ -259,6 +309,7 @@ class RestClientImpl implements RestClient {
                   'Sessão indisponível ou expirada, faça login novamente',
               show: apiResponse.show,
               traceId: apiResponse.traceId,
+              path: rota,
             );
           // 403 não é erro nem sessão vencida: é permissão que o gestor não
           // liberou no painel. Sem este caso a tela dizia só "Erro", e o
@@ -271,6 +322,7 @@ class RestClientImpl implements RestClient {
                   'Seu acesso não inclui esta tela. Fale com o administrador.',
               show: true,
               traceId: apiResponse.traceId,
+              path: rota,
             );
           default:
             throw ServerException(
@@ -279,6 +331,7 @@ class RestClientImpl implements RestClient {
               message: apiResponse.error ?? 'Erro desconhecido',
               show: apiResponse.show,
               traceId: apiResponse.traceId,
+              path: rota,
             );
         }
       }
@@ -290,6 +343,7 @@ class RestClientImpl implements RestClient {
           message: apiResponse.error ?? 'Erro desconhecido',
           show: apiResponse.show,
           traceId: apiResponse.traceId,
+          path: rota,
         );
       }
 
@@ -299,6 +353,7 @@ class RestClientImpl implements RestClient {
           title: 'Erro',
           message: 'Não foi possível obter os dados',
           show: false,
+          path: rota,
         );
       }
 
@@ -320,6 +375,7 @@ class RestClientImpl implements RestClient {
           statusCode: e.response?.statusCode ?? 0,
           title: 'Erro de conexão',
           message: 'Tempo de conexão excedido',
+          path: rota,
         );
       }
       if (e.response == null) {
@@ -328,6 +384,7 @@ class RestClientImpl implements RestClient {
           title: 'Erro de conexão',
           message: e.message ??
               'A conexão caiu antes do envio terminar. Tente de novo.',
+          path: rota,
         );
       }
 
@@ -368,12 +425,14 @@ class RestClientImpl implements RestClient {
         message: errorResponse.error ?? 'Erro desconhecido',
         show: errorResponse.show,
         traceId: errorResponse.traceId,
+        path: rota,
       );
     } on HttpException catch (e) {
       throw ServerException(
         statusCode: 500,
         title: 'Erro de conexão',
         message: e.message,
+        path: rota,
       );
     } on Exception catch (e) {
       if (e is ServerException) {
@@ -407,6 +466,8 @@ class RestClientImpl implements RestClient {
     required String savePath,
   }) async {
     return _handleRequest(
+      method: 'GET',
+      path: path,
       isDownload: true,
       request: () {
         return client.download(
