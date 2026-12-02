@@ -73,6 +73,10 @@ class StockProduct {
   final String? unidade;
   final double disponivel;
 
+  /// Falso quando o payload não trouxe `disponivel` (ausente, nulo ou
+  /// inválido), permitindo omitir a indicação em vez de exibir "Sem estoque".
+  final bool estoqueInformado;
+
   /// Nulo quando não há preço na tabela vigente. Não usar 0 como "de graça".
   ///
   /// Já é o preço do cliente quando a tabela dele foi informada; senão é o da
@@ -105,6 +109,7 @@ class StockProduct {
     this.marca,
     this.unidade,
     required this.disponivel,
+    this.estoqueInformado = true,
     this.preco,
     this.precoOriginal,
     this.precoBase,
@@ -136,6 +141,7 @@ class StockProduct {
       marca: marca,
       unidade: u.codvol,
       disponivel: (disponivel / u.fator).floorToDouble(),
+      estoqueInformado: estoqueInformado,
       preco: conv(preco),
       precoOriginal: conv(precoOriginal),
       precoBase: precoBase == null ? null : precoBase! * f,
@@ -153,13 +159,19 @@ class StockProduct {
   }
 
   factory StockProduct.fromJson(Map<String, dynamic> json) {
+    final disponivelBruto = json['disponivel'];
+    final disponivelLido = disponivelBruto == null
+        ? null
+        : double.tryParse(disponivelBruto.toString());
+
     return StockProduct(
       codprod: int.parse(json['codprod'].toString()),
       descrprod: json['descrprod']?.toString(),
       referencia: json['referencia']?.toString(),
       marca: json['marca']?.toString(),
       unidade: json['unidade']?.toString(),
-      disponivel: double.tryParse(json['disponivel'].toString()) ?? 0,
+      disponivel: disponivelLido ?? 0,
+      estoqueInformado: disponivelLido != null,
       preco: json['preco'] == null
           ? null
           : double.tryParse(json['preco'].toString()),
@@ -175,6 +187,7 @@ class StockProduct {
 
   StockProduct copyWith({
     double? disponivel,
+    bool? estoqueInformado,
     double? preco,
     double? precoOriginal,
   }) =>
@@ -185,6 +198,8 @@ class StockProduct {
         marca: marca,
         unidade: unidade,
         disponivel: disponivel ?? this.disponivel,
+        estoqueInformado: estoqueInformado ??
+            (disponivel != null ? true : this.estoqueInformado),
         preco: preco ?? this.preco,
         precoOriginal: precoOriginal ?? this.precoOriginal,
         precoBase: precoBase,
@@ -249,6 +264,7 @@ class StockProductDetail extends StockProduct {
     super.marca,
     super.unidade,
     required super.disponivel,
+    super.estoqueInformado = true,
     super.preco,
     super.precoOriginal,
     super.agrupamentoMinimo,
@@ -272,6 +288,7 @@ class StockProductDetail extends StockProduct {
       marca: base.marca,
       unidade: base.unidade,
       disponivel: base.disponivel,
+      estoqueInformado: base.estoqueInformado,
       preco: base.preco,
       precoOriginal: base.precoOriginal,
       agrupamentoMinimo: base.agrupamentoMinimo,
