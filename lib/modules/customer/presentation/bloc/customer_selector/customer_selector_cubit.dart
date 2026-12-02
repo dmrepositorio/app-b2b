@@ -187,6 +187,17 @@ class CustomerSelectorCubit extends Cubit<CustomerSelectorState> {
 
     searchCustomersResult.fold(
       (failure) {
+        if (failure is CustomerNotFoundFailure) {
+          _customers.clear();
+          emit(
+            CustomerSelectorLoaded(
+              customers: _customers,
+              customer: _selectedCustomer,
+              shippingOptions: _shippingOptions,
+            ),
+          );
+          return;
+        }
         emit(CustomerSelectorError(
           title: Helpers.mapFailureToTitle(failure),
           message: Helpers.mapFailureToMessage(failure),
