@@ -40,7 +40,7 @@ class CustomerSearch extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           BaseTextFormField(
-            hintText: 'Nome/Razão Social ou CPF/CNPJ',
+            hintText: 'Nome/Razão Social, CPF/CNPJ ou cidade',
             prefixIcon: const Icon(
               Icons.search_rounded,
             ),
@@ -67,9 +67,7 @@ class CustomerSearch extends StatelessWidget {
           ),
           BlocBuilder<CustomerSelectorCubit, CustomerSelectorState>(
             builder: (context, state) {
-              if (state is CustomerSelectorInitial ||
-                  cubit.customers.isEmpty &&
-                      state is! CustomerSelectorLoading) {
+              if (state is CustomerSelectorInitial) {
                 return const SizedBox.shrink();
               }
 
@@ -79,6 +77,22 @@ class CustomerSearch extends StatelessWidget {
                     itemCount: 4,
                   ),
                 );
+              }
+
+              if (cubit.customers.isEmpty) {
+                if (state is CustomerSelectorLoaded &&
+                    cubit.customerDocumentController.text.trim().isNotEmpty) {
+                  return const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 24),
+                    child: Center(
+                      child: Text(
+                        'Nenhum cliente encontrado.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  );
+                }
+                return const SizedBox.shrink();
               }
 
               return SizedBox(

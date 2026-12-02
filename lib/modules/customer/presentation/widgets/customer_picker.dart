@@ -238,7 +238,7 @@ class _CustomerPickerState extends State<CustomerPicker> {
           onChanged: _onChanged,
           onSubmitted: (_) => _search(),
           decoration: soInputDecoration(
-            hint: 'Código, CNPJ/CPF ou razão social',
+            hint: 'Nome/Razão Social, CPF/CNPJ ou cidade',
           ).copyWith(prefixIcon: const Icon(Icons.search)),
         ),
         if (_isLoading) const LinearProgressIndicator(minHeight: 2),

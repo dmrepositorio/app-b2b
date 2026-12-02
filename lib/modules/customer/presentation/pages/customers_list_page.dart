@@ -377,7 +377,7 @@ class _CustomersListPageState extends State<CustomersListPage> {
               onSort: _pickSort,
               search: SoSearchField(
                 controller: _searchController,
-                hint: 'Código, CNPJ/CPF ou razão social',
+                hint: 'Nome/Razão Social, CPF/CNPJ ou cidade',
                 onSubmitted: (_) => _search(),
                 onSearch: _search,
                 onChanged: _onSearchChanged,

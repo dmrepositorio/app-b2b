@@ -240,6 +240,33 @@ void main() {
       expect(find.text('Auto Eletrica Centroeste'), findsOneWidget);
     });
 
+    testWidgets('dica da busca informa cidade e cidade sem cliente mostra vazio',
+        (tester) async {
+      final client = FakeRestClient(getResponses: {
+        '/customers/lista': listaPageJson([]),
+      });
+      register(client);
+
+      await tester.pumpWidget(const MaterialApp(
+        home: CustomersListPage(sellerId: 49),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Nome/Razão Social, CPF/CNPJ ou cidade'),
+        findsOneWidget,
+      );
+
+      await tester.enterText(find.byType(TextField), 'Anápolis');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+
+      expect(client.calls.last, contains('/customers/lista'));
+      expect(client.calls.last, contains('search: Anápolis'));
+      expect(find.text('Nenhum cliente encontrado.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('filtro envia parametro para a API em vez de filtrar só 50 locais',
         (tester) async {
       final client = FakeRestClient(getResponses: {
