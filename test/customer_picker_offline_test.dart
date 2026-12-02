@@ -166,4 +166,32 @@ void main() {
     expect(find.text('Sem conexão · carteira baixada no aparelho'),
         findsOneWidget);
   });
+
+  testWidgets('exibe dica com cidade, busca cidade na API e trata lista vazia',
+      (tester) async {
+    final client = FakeRestClient(getResponses: {
+      '/customers/lista': {
+        'items': [],
+        'total': 0,
+        'pagina': 1,
+        'limit': 50,
+        'total_paginas': 1,
+      },
+    });
+    await abrir(tester, client);
+
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(
+      field.decoration?.hintText,
+      'Nome/Razão Social, CPF/CNPJ ou cidade',
+    );
+
+    await tester.enterText(find.byType(TextField), 'Goiânia');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await assentar(tester);
+
+    expect(client.calls.last, contains('GET /customers/lista'));
+    expect(client.calls.last, contains('search: Goiânia'));
+    expect(find.text('Nenhum cliente encontrado.'), findsOneWidget);
+  });
 }
