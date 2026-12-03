@@ -6,6 +6,11 @@ class SalesGoal {
   /// Falso quando o vendedor não tem meta cadastrada na carga. Nesse caso
   /// [meta] é zero e não faz sentido mostrar percentual.
   final bool temMeta;
+
+  /// Verdadeiro quando a API devolveu a resposta "sem linha" do mês
+  /// (`meta_mes` e `realizado_mes` ambos nulos). Diferencia mês sem dados de
+  /// vendedor sem meta cadastrada que possui vendas/pedidos no mês.
+  final bool semLinha;
   final double meta;
   final double realizado;
   final double? percentual;
@@ -37,6 +42,7 @@ class SalesGoal {
     required this.temMeta,
     required this.meta,
     required this.realizado,
+    this.semLinha = false,
     this.percentual,
     this.falta,
     this.metaDia = 0,
@@ -60,11 +66,18 @@ class SalesGoal {
   factory SalesGoal.fromJson(Map<String, dynamic> json) {
     final datamov = json['datamov']?.toString();
     final atualizado = json['atualizado_em']?.toString();
+    final metaMes = json['meta_mes'] == null
+        ? null
+        : double.tryParse(json['meta_mes'].toString());
+    final realizadoMes = json['realizado_mes'] == null
+        ? null
+        : double.tryParse(json['realizado_mes'].toString());
 
     return SalesGoal(
       temMeta: json['tem_meta'] == true,
-      meta: double.tryParse(json['meta_mes']?.toString() ?? '') ?? 0,
-      realizado: double.tryParse(json['realizado_mes']?.toString() ?? '') ?? 0,
+      semLinha: metaMes == null && realizadoMes == null,
+      meta: metaMes ?? 0,
+      realizado: realizadoMes ?? 0,
       percentual: json['percentual'] == null
           ? null
           : double.tryParse(json['percentual'].toString()),

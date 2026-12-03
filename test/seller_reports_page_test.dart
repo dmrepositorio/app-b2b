@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:app_jspecas/core/data/datasources/rest_client.dart';
 import 'package:app_jspecas/core/errors/exceptions.dart';
 import 'package:app_jspecas/modules/dashboard/data/datasources/dashboard_datasource.dart';
+import 'package:app_jspecas/modules/dashboard/data/datasources/goal_datasource.dart';
 import 'package:app_jspecas/modules/dashboard/presentation/pages/seller_reports_page.dart';
 import 'package:app_jspecas/modules/sales/data/datasources/plate_history_local_datasource.dart';
 
@@ -205,6 +206,80 @@ void main() {
         client.getCalls[1].queryParameters,
         {'seller_id': 414, 'mes': '2026-03'},
       );
+    });
+
+    test(
+        'decide mes corrente por Brasilia (UTC-3): 01/jan 02:30 UTC ainda e dezembro',
+        () async {
+      final client = _RecordingRestClient(
+        onGet: (_, __) async => _payloadMesAtual(),
+      );
+      // 31/dez/2026 23:30 em Brasília = 01/jan/2027 02:30 UTC
+      final dsAntesMeiaNoite = DashboardDatasource(
+        restClient: client,
+        agora: () => DateTime.utc(2027, 1, 1, 2, 30),
+      );
+
+      await dsAntesMeiaNoite.bySeller(414, mes: DateTime(2026, 12, 1));
+      await dsAntesMeiaNoite.bySeller(414, mes: DateTime(2026, 11, 1));
+
+      expect(client.getCalls, hasLength(2));
+      expect(client.getCalls[0].queryParameters, {'seller_id': 414});
+      expect(
+        client.getCalls[1].queryParameters,
+        {'seller_id': 414, 'mes': '2026-11'},
+      );
+
+      // 01/jan/2027 00:00 em Brasília = 01/jan/2027 03:00 UTC
+      final dsVirada = DashboardDatasource(
+        restClient: client,
+        agora: () => DateTime.utc(2027, 1, 1, 3, 0),
+      );
+
+      await dsVirada.bySeller(414, mes: DateTime(2027, 1, 1));
+      await dsVirada.bySeller(414, mes: DateTime(2026, 12, 1));
+
+      expect(client.getCalls, hasLength(4));
+      expect(client.getCalls[2].queryParameters, {'seller_id': 414});
+      expect(
+        client.getCalls[3].queryParameters,
+        {'seller_id': 414, 'mes': '2026-12'},
+      );
+    });
+  });
+
+  group('SalesGoal.fromJson semLinha', () {
+    test('marca semLinha quando meta_mes e realizado_mes sao ambos nulos', () {
+      final goal = SalesGoal.fromJson(const {
+        'tem_meta': false,
+        'meta_mes': null,
+        'realizado_mes': null,
+      });
+
+      expect(goal.temMeta, isFalse);
+      expect(goal.semLinha, isTrue);
+      expect(goal.meta, 0);
+      expect(goal.realizado, 0);
+    });
+
+    test('tem_meta=false com meta_mes e realizado_mes numericos nao e semLinha',
+        () {
+      final goal = SalesGoal.fromJson(const {
+        'tem_meta': false,
+        'meta_mes': 0,
+        'realizado_mes': 1500.5,
+        'venda_mes': 1500.5,
+        'pedidos_mes': 3,
+        'pedidos_mes_valor': 1500.5,
+      });
+
+      expect(goal.temMeta, isFalse);
+      expect(goal.semLinha, isFalse);
+      expect(goal.meta, 0);
+      expect(goal.realizado, 1500.5);
+      expect(goal.vendaMes, 1500.5);
+      expect(goal.pedidosMes, 3);
+      expect(goal.pedidosMesValor, 1500.5);
     });
   });
 
@@ -422,7 +497,11 @@ void main() {
           if (query?['mes'] == '2026-10') {
             return {
               'visitas_agendadas': 0,
-              'meta': {'tem_meta': false},
+              'meta': {
+                'tem_meta': false,
+                'meta_mes': null,
+                'realizado_mes': null,
+              },
               'checkups_pendentes': const <dynamic>[],
               'followups_pendentes': const <dynamic>[],
             };
@@ -444,7 +523,7 @@ void main() {
       expect(find.text('Detalhamento'), findsNothing);
       expect(find.textContaining('Não foi possível'), findsNothing);
 
-      // Caso 2: meta presente com tem_meta=false
+      // Caso 2: meta presente sem linha (tem_meta=false, meta_mes=null, realizado_mes=null)
       await tester.tap(find.byKey(const Key('seletor_mes_relatorio')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('outubro de 2026'));
@@ -453,6 +532,118 @@ void main() {
       expect(find.text('Sem dados para outubro de 2026'), findsOneWidget);
       expect(find.text('Detalhamento'), findsNothing);
       expect(find.textContaining('Não foi possível'), findsNothing);
+    });
+
+    testWidgets(
+        'tem_meta=false com numeros mostra aviso de sem meta e Detalhamento no mes corrente e no fechado',
+        (tester) async {
+      tester.view.physicalSize = const Size(1000, 2000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      Map<String, dynamic> payloadSemMetaComVendas({required int visitas}) => {
+            'visitas_agendadas': visitas,
+            'meta': {
+              'tem_meta': false,
+              'meta_mes': 0,
+              'realizado_mes': 1500.5,
+              'venda_mes': 1500.5,
+              'pedidos_mes': 3,
+              'pedidos_mes_valor': 1500.5,
+            },
+            'checkups_pendentes': const <dynamic>[],
+            'followups_pendentes': const <dynamic>[],
+          };
+
+      final client = _RecordingRestClient(
+        onGet: (_, query) async {
+          if (query?['mes'] == '2026-11') {
+            return payloadSemMetaComVendas(visitas: 4);
+          }
+          return payloadSemMetaComVendas(visitas: 2);
+        },
+      );
+
+      await tester.pumpWidget(montarTela(client: client));
+      await tester.pumpAndSettle();
+
+      // Mês corrente: aviso de sem meta (como na base) + Detalhamento + números.
+      expect(find.text('Meta do mês'), findsOneWidget);
+      expect(
+        find.text('Vendedor sem meta cadastrada no ERP.'),
+        findsOneWidget,
+      );
+      expect(find.text('Visitas agendadas: '), findsOneWidget);
+      expect(find.text('Detalhamento'), findsOneWidget);
+      expect(find.text('Pedidos hoje'), findsOneWidget);
+      expect(find.text('Venda hoje (faturada)'), findsOneWidget);
+      expect(find.text('Meta do dia'), findsOneWidget);
+      expect(find.text('A faturar (liberados)'), findsOneWidget);
+      expect(find.text('Pedidos no mês'), findsOneWidget);
+      expect(find.textContaining('3 ·'), findsOneWidget);
+      expect(find.text('Venda no mês (faturada)'), findsOneWidget);
+      expect(find.textContaining('1.500,50'), findsNWidgets(2));
+      expect(find.textContaining('Sem dados'), findsNothing);
+      expect(find.text('Mês fechado'), findsNothing);
+
+      // Troca para mês fechado (novembro de 2026).
+      await tester.tap(find.byKey(const Key('seletor_mes_relatorio')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('novembro de 2026'));
+      await tester.pumpAndSettle();
+
+      // Mês fechado: aviso de sem meta + Detalhamento + números, escondendo linhas diárias.
+      expect(find.text('Meta de novembro de 2026'), findsOneWidget);
+      expect(
+        find.text('Vendedor sem meta cadastrada no ERP.'),
+        findsOneWidget,
+      );
+      expect(find.text('Visitas no mês: '), findsOneWidget);
+      expect(find.text('Detalhamento'), findsOneWidget);
+      expect(find.text('Pedidos no mês'), findsOneWidget);
+      expect(find.textContaining('3 ·'), findsOneWidget);
+      expect(find.text('Venda no mês (faturada)'), findsOneWidget);
+      expect(find.textContaining('1.500,50'), findsNWidgets(2));
+      expect(find.text('Mês fechado'), findsOneWidget);
+      expect(find.textContaining('Sem dados'), findsNothing);
+      expect(find.text('Pedidos hoje'), findsNothing);
+      expect(find.text('Venda hoje (faturada)'), findsNothing);
+      expect(find.text('Meta do dia'), findsNothing);
+      expect(find.text('A faturar (liberados)'), findsNothing);
+      expect(find.text('Dias úteis restantes'), findsNothing);
+      expect(find.text('Carga ERP'), findsNothing);
+    });
+
+    testWidgets(
+        'usa Brasilia (UTC-3) na tela: 01/jan 02:30 UTC abre em dezembro e monta 12 meses a partir de dezembro',
+        (tester) async {
+      tester.view.physicalSize = const Size(1000, 2000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final client = _RecordingRestClient(
+        onGet: (_, __) async => _payloadMesAtual(),
+      );
+
+      await tester.pumpWidget(
+        montarTela(
+          client: client,
+          // 31/dez/2026 23:30 em Brasília = 01/jan/2027 02:30 UTC
+          agora: () => DateTime.utc(2027, 1, 1, 2, 30),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('dezembro de 2026'), findsOneWidget);
+      expect(client.getCalls, hasLength(1));
+      expect(client.getCalls.single.queryParameters, {'seller_id': 414});
+
+      await tester.tap(find.byKey(const Key('seletor_mes_relatorio')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('janeiro de 2027'), findsNothing);
+      expect(find.text('dezembro de 2026'), findsWidgets);
+      expect(find.text('janeiro de 2026'), findsOneWidget);
     });
 
     testWidgets('resposta velha nao sobrescreve a resposta do ultimo mes pedido',
