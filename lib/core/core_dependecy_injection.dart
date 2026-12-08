@@ -1,5 +1,4 @@
 // Dart imports:
-import 'dart:io';
 
 // Flutter imports:
 import 'package:app_jspecas/core/presentation/bloc/theme/theme_cubit.dart';
@@ -30,15 +29,6 @@ import 'package:app_jspecas/core/config/environment_config.dart';
 import 'package:app_jspecas/core/data/datasources/local_client.dart';
 import 'package:app_jspecas/core/data/datasources/rest_client.dart';
 import 'package:app_jspecas/core/routes/app_router.dart';
-
-class BaseHttpOverrides extends HttpOverrides {
-  @override
-  HttpClient createHttpClient(SecurityContext? context) {
-    return super.createHttpClient(context)
-      ..badCertificateCallback =
-          (X509Certificate cert, String host, int port) => true;
-  }
-}
 
 class CoreDependencyInjection implements DependencyInjection {
   @override
@@ -77,9 +67,6 @@ class CoreDependencyInjection implements DependencyInjection {
         //TODO: interceptor desativado
         // RefreshTokenInterceptor(),
       ]);
-
-    //TODO: Remove this line when the certificate is valid
-    HttpOverrides.global = BaseHttpOverrides();
 
     setPathUrlStrategy();
     GoRouter.optionURLReflectsImperativeAPIs = true;
