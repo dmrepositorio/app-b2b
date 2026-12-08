@@ -1,9 +1,16 @@
 // Project imports:
 import 'package:app_jspecas/core/data/datasources/rest_client.dart';
 
-/// Foto pública do catálogo Social (MinIO `{codprod}_1.png`).
+/// Pasta das fotos de produto; `FOTOS_URL` aponta para outro armazenamento.
+const _fotosUrl = String.fromEnvironment(
+  'FOTOS_URL',
+  defaultValue:
+      'https://storage-s3.socialdistribuidora.com.br/social-distribuidora/Img_Produtos',
+);
+
+/// Foto pública do produto (`{codprod}_1.png`).
 String stockProductImageUrl(int codprod, {int indice = 1}) =>
-    'https://storage-s3.socialdistribuidora.com.br/social-distribuidora/Img_Produtos/${codprod}_$indice.png';
+    '$_fotosUrl/${codprod}_$indice.png';
 
 /// Unidade em que o produto pode ser vendido: a padrão (fator 1) ou uma
 /// alternativa da TGFVOA (CX de 10, PT de 50...).
