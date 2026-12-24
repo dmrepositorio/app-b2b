@@ -19,7 +19,9 @@ class AccessModeOption {
 /// Opções exibidas no drawer conforme `perfil_acesso` da API Nest.
 List<AccessModeOption> accessOptionsForRole(String? perfilAcesso) {
   final role = perfilAcesso?.toLowerCase();
-  final canGestor = role == 'gestor' || role == 'admin';
+  // `gestor` virou `supervisor` na API; o nome antigo fica para a API que
+  // ainda não atualizou.
+  final canGestor = role == 'supervisor' || role == 'gestor' || role == 'admin';
 
   if (!canGestor) {
     return const [
