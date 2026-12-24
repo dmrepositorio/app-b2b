@@ -16,7 +16,7 @@ if (localPropertiesFile.exists()) {
 }
 
 def keystoreProperties = new Properties()
-def keystorePropertiesFile = rootProject.file('key.properties')
+def keystorePropertiesFile = rootProject.file(System.getenv('ANDROID_KEY_PROPERTIES') ?: 'key.properties')
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
@@ -112,6 +112,12 @@ android {
         production {
             dimension "default"
             resValue "string", "app_name", "Social Distribuidora"
+        }
+        // Marca, cores e endereços: scripts/gerar-apk-svassistec.sh
+        svassistec {
+            dimension "default"
+            applicationId "br.com.svassistec.vendas"
+            resValue "string", "app_name", "SV Assistec"
         }
     }
 }

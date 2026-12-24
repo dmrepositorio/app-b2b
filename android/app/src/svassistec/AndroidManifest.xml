@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- O projeto do Firebase não é da SV: nada de estatística de uso para lá. -->
+    <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />
+  </application>
+</manifest>

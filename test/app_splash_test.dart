@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:app_jspecas/core/config/marca.dart';
 import 'package:app_jspecas/core/presentation/widgets/app_splash.dart';
 
 import 'flow_shot.dart';
@@ -17,11 +18,11 @@ void main() {
     );
 
     expect(find.text('FORÇA DE VENDAS'), findsOneWidget);
-    expect(find.bySemanticsLabel('Social Distribuidora'), findsOneWidget);
+    expect(find.bySemanticsLabel(Marca.nomeCompleto), findsOneWidget);
 
     // Teste não decodifica asset sozinho; sem isso o print sai sem o logo.
     await tester.runAsync(() => precacheImage(
-          const AssetImage('assets/images/social_mark.png'),
+          const AssetImage(Marca.imagem),
           tester.element(find.byType(AppSplashGate)),
         ));
     await tester.pump(const Duration(milliseconds: 800));

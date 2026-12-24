@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:app_jspecas/core/config/marca.dart';
 import 'package:app_jspecas/core/config/dependecy_injection.dart';
 import 'package:app_jspecas/core/messenger/domain/entities/messenge_send.dart';
 import 'package:app_jspecas/core/messenger/domain/entities/parameter_messenge.dart';
@@ -823,7 +824,7 @@ class _SecondTabHelp extends StatelessWidget {
         ? 'Pedido: '
         : 'Orçamento: ';
 
-    const phoneJs = '558005950100';
+    const phoneJs = Marca.whatsapp;
     final message =
         "Olá, sou o(a) ${menuCubit.user?.name ?? ''}!\n\nMeu documento é ${UtilBrasilFields.obterCnpj(
       menuCubit.user?.customer?.document ?? '',

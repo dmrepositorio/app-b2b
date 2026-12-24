@@ -41,7 +41,7 @@ class SignUpShell extends StatelessWidget {
           child: Stack(
             children: [
               // Brilho laranja no canto superior direito do topo escuro.
-              const Positioned(
+              Positioned(
                 right: -140,
                 top: -60,
                 width: 380,
@@ -50,8 +50,11 @@ class SignUpShell extends StatelessWidget {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
-                      colors: [Color(0x4DF26A1B), Color(0x00F26A1B)],
-                      stops: [0, .7],
+                      colors: [
+                        SoColor.primary.withValues(alpha: .3),
+                        SoColor.primary.withValues(alpha: 0),
+                      ],
+                      stops: const [0, .7],
                     ),
                   ),
                 ),

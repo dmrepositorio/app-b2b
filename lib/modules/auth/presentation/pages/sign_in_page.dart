@@ -2,6 +2,7 @@
 import 'dart:developer';
 
 // Flutter imports:
+import 'package:app_jspecas/core/config/marca.dart';
 import 'package:app_jspecas/core/routes/app_routes.dart';
 import 'package:app_jspecas/core/utils/helpers.dart';
 import 'package:app_jspecas/core/utils/validators.dart';
@@ -121,7 +122,7 @@ class _SignInPageState extends State<SignInPage> {
               child: Stack(
                 children: [
                   // Brilho laranja no canto superior direito do topo escuro.
-                  const Positioned(
+                  Positioned(
                     right: -140,
                     top: -60,
                     width: 380,
@@ -130,8 +131,11 @@ class _SignInPageState extends State<SignInPage> {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: RadialGradient(
-                          colors: [Color(0x4DF26A1B), Color(0x00F26A1B)],
-                          stops: [0, .7],
+                          colors: [
+                            SoColor.primary.withValues(alpha: .3),
+                            SoColor.primary.withValues(alpha: 0),
+                          ],
+                          stops: const [0, .7],
                         ),
                       ),
                     ),
@@ -207,7 +211,7 @@ class _SignInPageState extends State<SignInPage> {
             ),
             const Gap(4),
             const Text(
-              'Acesse a Força de Vendas Social.',
+              'Acesse a Força de Vendas ${Marca.nome}.',
               style: TextStyle(fontSize: 14, color: SoColor.muted),
             ),
             const Gap(18),
@@ -391,7 +395,7 @@ class _Hero extends StatelessWidget {
               spacing: 8,
               runSpacing: 8,
               children: [
-                _HeroPill(label: 'Peças & Acessórios'),
+                _HeroPill(label: Marca.ramo),
                 _HeroPill(label: 'Força de Vendas', active: true),
               ],
             ),
@@ -418,7 +422,7 @@ class _Hero extends StatelessWidget {
             ),
             Gap(10),
             Text(
-              'Carteira de clientes, visitas e pedidos do seu varejo em um só lugar.',
+              Marca.chamada,
               style: TextStyle(
                 fontSize: 14,
                 height: 1.5,
@@ -533,7 +537,7 @@ class _SellerCheck extends StatelessWidget {
 class _HelpFooter extends StatelessWidget {
   const _HelpFooter();
 
-  static const _phone = '0800 595 010';
+  static const _phone = Marca.telefone;
 
   @override
   Widget build(BuildContext context) {
@@ -551,7 +555,7 @@ class _HelpFooter extends StatelessWidget {
           ),
           GestureDetector(
             onTap: () => launchUrl(
-              Uri(scheme: 'tel', path: _phone.replaceAll(' ', '')),
+              Uri(scheme: 'tel', path: _phone.replaceAll(RegExp(r'\D'), '')),
             ),
             child: const Text(
               _phone,

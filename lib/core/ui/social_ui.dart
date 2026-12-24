@@ -6,6 +6,7 @@
 /// `SoCard`…) ficaram iguais para as telas não mudarem de API.
 library;
 
+import 'package:app_jspecas/core/config/marca.dart';
 import 'package:flutter/material.dart';
 import 'package:jslabs_theme/jslabs_theme.dart';
 
@@ -91,15 +92,15 @@ InputDecoration soLoginInputDecoration({String? hint}) =>
 
 // ---------------------------------------------------------------- marca
 
-/// Marca da Social: o logo oficial (selo branco com "SOCIAL" em estêncil,
+/// Marca da empresa (`Marca.imagem`). O da Social é o logo oficial (selo branco com "SOCIAL" em estêncil,
 /// "DISTRIBUIDORA" e "Peças & Acessórios"), recortado de
 /// assets/images/primary_logo.png. Imagem e não texto: a letra do logo não
 /// existe como fonte.
 Widget soSocialMark({double height = 90}) => Image.asset(
-      'assets/images/social_mark.png',
+      Marca.imagem,
       height: height,
       fit: BoxFit.contain,
-      semanticLabel: 'Social Distribuidora',
+      semanticLabel: Marca.nomeCompleto,
     );
 
 // ---------------------------------------------------------------- botões
@@ -796,13 +797,13 @@ class SoFab extends StatelessWidget {
     return Tooltip(
       message: tooltip,
       child: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           shape: BoxShape.circle,
           boxShadow: [
             BoxShadow(
-              color: Color(0x66F26A1B),
+              color: SoColor.primary.withValues(alpha: .4),
               blurRadius: 24,
-              offset: Offset(0, 10),
+              offset: const Offset(0, 10),
             ),
           ],
         ),
@@ -1000,7 +1001,8 @@ class SoAppear extends StatelessWidget {
       curve: Curves.easeOutCubic,
       builder: (_, t, filho) => Opacity(
         opacity: t,
-        child: Transform.translate(offset: Offset(0, 12 * (1 - t)), child: filho),
+        child:
+            Transform.translate(offset: Offset(0, 12 * (1 - t)), child: filho),
       ),
       child: child,
     );
@@ -1014,6 +1016,6 @@ class SoSwitch extends StatelessWidget {
   const SoSwitch({super.key, required this.child});
 
   @override
-  Widget build(BuildContext context) =>
-      AnimatedSwitcher(duration: const Duration(milliseconds: 200), child: child);
+  Widget build(BuildContext context) => AnimatedSwitcher(
+      duration: const Duration(milliseconds: 200), child: child);
 }

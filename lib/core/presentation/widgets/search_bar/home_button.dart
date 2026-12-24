@@ -1,4 +1,5 @@
 // Flutter imports:
+import 'package:app_jspecas/core/config/marca.dart';
 import 'package:app_jspecas/core/utils/helpers.dart';
 import 'package:flutter/material.dart';
 
@@ -40,7 +41,7 @@ class HomeButton extends StatelessWidget {
             child: Hero(
               tag: 'app_logo',
               child: Image.asset(
-                'assets/images/primary_logo.png',
+                Marca.imagemBarra,
                 width:
                     MaterialTheme.getScreenSize(context) == ScreenSize.compact
                         ? 100
