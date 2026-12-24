@@ -1,12 +1,9 @@
-// TEMPORARIO — verificacao do fluxo de pedido por placa. Pode apagar.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:app_jspecas/core/config/dependecy_injection.dart';
 import 'package:app_jspecas/core/data/datasources/rest_client.dart';
 import 'package:app_jspecas/modules/sales/data/datasources/draft_local_datasource.dart';
 import 'package:app_jspecas/modules/sales/data/datasources/sales_datasource.dart';
-import 'package:app_jspecas/modules/sales/presentation/pages/new_sale_page.dart';
-import 'package:app_jspecas/modules/sales/presentation/pages/sale_parts_page.dart';
 import 'package:app_jspecas/modules/sales/presentation/pages/sales_orders_page.dart';
 // ignore: unused_import
 import 'package:app_jspecas/modules/sales/presentation/pages/sale_detail_page.dart';
@@ -18,31 +15,6 @@ void register(FakeRestClient client) {
   if (getIt.isRegistered<RestClient>()) getIt.unregister<RestClient>();
   getIt.registerSingleton<RestClient>(client);
 }
-
-/// Resposta real medida em `GET /catalog/parts`.
-Map<String, dynamic> partJson({
-  String nome = 'BOMBA COMBUSTIVEL',
-  List<Map<String, dynamic>>? produtos,
-}) =>
-    {
-      'catalogo': {
-        'codigo': '003903',
-        'nome': nome,
-        'categoria': '0021 / MULTI',
-        'preco_referencia': 236.99,
-      },
-      'codigos_fabricante': ['BI5001'],
-      'produtos': produtos ??
-          [
-            {
-              'codprod': 3981,
-              'descrprod': 'BICO INJETOR (GOL/PAR/SAV)',
-              'referencia': 'GAGI9500',
-              'unidade': 'PC',
-              'disponivel': 4,
-            },
-          ],
-    };
 
 /// Rascunhos em memória: o SQLite não existe no teste.
 class _RascunhosFake extends DraftLocalDatasource {
@@ -199,107 +171,7 @@ void main() {
     });
   });
 
-  group('busca por placa', () {
-    testWidgets('placa curta nao consulta a API', (tester) async {
-      final client = FakeRestClient(getResponses: {});
-      register(client);
-
-      await tester.pumpWidget(
-        const MaterialApp(home: NewSalePage(sellerId: 49)),
-      );
-
-      await tester.enterText(find.byType(TextField).first, 'ABC12');
-      await tester.tap(find.text('Buscar veículo'));
-      await tester.pump();
-
-      // Cada consulta custa saldo real: nao pode sair com placa invalida.
-      expect(client.calls, isEmpty);
-      expect(find.textContaining('7 caracteres'), findsOneWidget);
-    });
-
-    testWidgets('veiculo sem marca nao avanca', (tester) async {
-      register(FakeRestClient(getResponses: {
-        '/plate/ABC1234': {
-          'placa': 'ABC1234',
-          'marca': null,
-          'modelo': null,
-          'ano': null,
-          'cache': false,
-        },
-      }));
-
-      await tester.pumpWidget(
-        const MaterialApp(home: NewSalePage(sellerId: 49)),
-      );
-
-      await tester.enterText(find.byType(TextField).first, 'ABC1234');
-      await tester.tap(find.text('Buscar veículo'));
-      await tester.pumpAndSettle();
-
-      // Sem marca/modelo a busca de pecas voltaria vazia sem explicacao.
-      expect(find.textContaining('sem marca e modelo'), findsOneWidget);
-      expect(find.byType(SalePartsPage), findsNothing);
-    });
-  });
-
-  group('pecas do veiculo', () {
-    const veiculo = Vehicle(
-      placa: 'ABC1234',
-      marca: 'Volkswagen',
-      modelo: 'Santana',
-      ano: '1986',
-      modeloOrigem: 'Santana CS/CD/CG',
-    );
-
-    testWidgets('lista peca com estoque e deixa selecionar', (tester) async {
-      register(FakeRestClient(getResponses: {
-        '/catalog/parts': [partJson()],
-      }));
-
-      await tester.pumpWidget(const MaterialApp(
-        home: SalePartsPage(sellerId: 49, veiculo: veiculo),
-      ));
-      await tester.pumpAndSettle();
-
-      expect(find.text('BOMBA COMBUSTIVEL'), findsOneWidget);
-      expect(find.textContaining('4 em estoque'), findsOneWidget);
-      // O texto cru da APIBrasil fica visivel para conferencia.
-      expect(find.textContaining('Santana CS/CD/CG'), findsOneWidget);
-
-      // Nada entra sozinho: o botao so aparece apos escolher.
-      expect(find.textContaining('Continuar com'), findsNothing);
-
-      await tester.tap(find.byType(Checkbox).first);
-      await tester.pumpAndSettle();
-
-      expect(find.text('Continuar com 1 item'), findsOneWidget);
-    });
-
-    testWidgets('peca sem produto avisa que nao temos', (tester) async {
-      register(FakeRestClient(getResponses: {
-        '/catalog/parts': [partJson(produtos: [])],
-      }));
-
-      await tester.pumpWidget(const MaterialApp(
-        home: SalePartsPage(sellerId: 49, veiculo: veiculo),
-      ));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Não temos essa peça no estoque.'), findsOneWidget);
-      expect(find.byType(Checkbox), findsNothing);
-    });
-  });
-
   group('modelos', () {
-    test('CatalogPart le o formato real da API', () {
-      final peca = CatalogPart.fromJson(partJson());
-
-      expect(peca.nome, 'BOMBA COMBUSTIVEL');
-      expect(peca.precoReferencia, 236.99);
-      expect(peca.produtos.single.codprod, 3981);
-      expect(peca.temEstoque, isTrue);
-    });
-
     test('SalesOrder expoe aviso e bloqueio do ERP', () {
       final pedido = SalesOrder.fromJson(const {
         'nunota': 3368352,

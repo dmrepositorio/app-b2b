@@ -83,9 +83,6 @@ class ContentRedirectionImpl implements ContentRedirection {
       if (!cubit.validateQuery(redirect.destinationValue)) {
         return;
       }
-      if (cubit.productSearchType != ProductSearchType.all) {
-        cubit.setProductSearchType(ProductSearchType.all);
-      }
       searchResultCubit.searchProductsV2(
         type: cubit.searchFilterType,
         query: redirect.destinationValue ?? '',

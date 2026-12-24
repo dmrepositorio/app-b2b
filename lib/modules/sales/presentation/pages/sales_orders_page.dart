@@ -22,7 +22,7 @@ import 'package:app_jspecas/modules/sales/data/datasources/orcamento_datasource.
 import 'package:app_jspecas/modules/sales/data/datasources/sales_datasource.dart';
 import 'package:app_jspecas/modules/sales/presentation/orcamento_pdf_helper.dart';
 import 'package:app_jspecas/modules/sales/presentation/pages/draft_order_page.dart';
-import 'package:app_jspecas/modules/sales/presentation/pages/new_sale_page.dart';
+import 'package:app_jspecas/modules/sales/presentation/novo_pedido.dart';
 import 'package:app_jspecas/modules/sales/presentation/pages/orcamento_detail_page.dart';
 import 'package:app_jspecas/modules/sales/presentation/pages/sale_detail_page.dart';
 
@@ -253,11 +253,9 @@ class _SalesOrdersPageState extends State<SalesOrdersPage> {
     final sellerId = _sellerId;
     if (sellerId == null) return;
 
-    final criado = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => NewSalePage(sellerId: sellerId)),
-    );
+    final criado = await abrirNovoPedido(Navigator.of(context), sellerId);
 
-    if (criado == true) await _carregar();
+    if (criado) await _carregar();
   }
 
   @override

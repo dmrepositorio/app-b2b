@@ -82,8 +82,10 @@ class LocalProductDataSourceImpl implements LocalProductDataSource {
     }
 
     final List<dynamic> list = jsonDecode(json);
-    final searchHistory =
-        list.map((e) => ProductSearchHistoryModel.fromJson(json: e)).toList();
+    final searchHistory = list
+        .where((e) => ProductSearchHistoryModel.ehBuscaDeProduto(e))
+        .map((e) => ProductSearchHistoryModel.fromJson(json: e))
+        .toList();
 
     return searchHistory;
   }

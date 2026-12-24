@@ -711,63 +711,19 @@ class Helpers {
     return 'A filial: ${getIt<SearchResultCubit>().company?.shortName} não possui estoque para este produto.';
   }
 
+  /// Lupa à esquerda da busca. Só na tela estreita: na larga ela é o botão.
   static Widget? searchBarLeading(
-    ProductSearchType type,
     BuildContext context, {
     required bool enabled,
   }) {
-    if (!enabled) {
-      return null;
-    }
-    if (!MaterialTheme.isCompactScreen(context)) {
-      switch (type) {
-        case ProductSearchType.licensePlate:
-          return Text(
-            'Placa: ',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.primary,
-                  fontWeight: FontWeight.w600,
-                ),
-          );
-        case ProductSearchType.vehicle:
-          return Text(
-            'Veículo: ',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.primary,
-                  fontWeight: FontWeight.w600,
-                ),
-          );
-        default:
-          return null;
-      }
-    } else {
-      switch (type) {
-        case ProductSearchType.licensePlate:
-          return Text(
-            'Placa: ',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.primary,
-                  fontWeight: FontWeight.w600,
-                ),
-          );
-        case ProductSearchType.vehicle:
-          return Text(
-            'Veículo: ',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.primary,
-                  fontWeight: FontWeight.w600,
-                ),
-          );
-        default:
-          return Hero(
-            tag: 'search',
-            child: Icon(
-              Icons.search,
-              color: Theme.of(context).colorScheme.secondaryContainer,
-            ),
-          );
-      }
-    }
+    if (!enabled || !MaterialTheme.isCompactScreen(context)) return null;
+    return Hero(
+      tag: 'search',
+      child: Icon(
+        Icons.search,
+        color: Theme.of(context).colorScheme.secondaryContainer,
+      ),
+    );
   }
 
   static sharePdf({

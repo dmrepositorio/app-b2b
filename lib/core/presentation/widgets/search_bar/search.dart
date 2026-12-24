@@ -93,7 +93,6 @@ class _SearchState extends State<Search> {
                         },
                         controller: cubit.controller,
                         leading: Helpers.searchBarLeading(
-                          cubit.productSearchType,
                           context,
                           enabled: cubit.controller.text.isNotEmpty,
                         ),

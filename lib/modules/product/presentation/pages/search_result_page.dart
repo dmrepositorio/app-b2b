@@ -10,7 +10,6 @@ import 'package:app_jspecas/modules/product/presentation/widgets/carousel_produc
 import 'package:app_jspecas/modules/product/presentation/widgets/product_list_filter/product_filter_modal.dart';
 import 'package:app_jspecas/modules/product/presentation/widgets/product_list_sort/product_sort_modal.dart';
 import 'package:app_jspecas/modules/product/presentation/widgets/product_list_v2.dart';
-import 'package:app_jspecas/modules/product/presentation/widgets/search_result_list/vehicle_card_info.dart';
 import 'package:flash/flash_helper.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -40,7 +39,6 @@ class SearchResultPage extends StatefulWidget {
   final String? queryType;
   final bool isRedirect;
   final String? redirectValue;
-  final ProductSearchType? productSearchType;
 
   const SearchResultPage({
     super.key,
@@ -48,7 +46,6 @@ class SearchResultPage extends StatefulWidget {
     this.queryType,
     this.isRedirect = false,
     this.redirectValue,
-    this.productSearchType,
   });
 
   @override
@@ -59,25 +56,6 @@ class _SearchResultPageState extends State<SearchResultPage> {
   late final SearchResultCubit searchResultCubit;
   late final SearchBarCubit searchBarCubit;
   late ScrollController _scrollController;
-
-  bool get isLicensePlateSearch {
-    if (widget.productSearchType != null) {
-      return widget.productSearchType == ProductSearchType.licensePlate;
-    }
-
-    return ((searchBarCubit.productSearchType ==
-            ProductSearchType.licensePlate) &&
-        (widget.query != null && widget.query!.isNotEmpty));
-  }
-
-  bool get isVehicleSearch {
-    if (widget.productSearchType != null) {
-      return widget.productSearchType == ProductSearchType.vehicle;
-    }
-
-    return ((searchBarCubit.productSearchType == ProductSearchType.vehicle) &&
-        (widget.query != null && widget.query!.isNotEmpty));
-  }
 
   bool get isRedirect {
     return widget.isRedirect;
@@ -123,7 +101,6 @@ class _SearchResultPageState extends State<SearchResultPage> {
       searchResultCubit.setRedirectValue(widget.redirectValue);
     }
 
-    log('isLicensePlateSearch: $isLicensePlateSearch');
     log('isRedirect: $isRedirect');
     log('redirectValue: ${widget.redirectValue}');
 
@@ -134,35 +111,13 @@ class _SearchResultPageState extends State<SearchResultPage> {
                     .size
                     .width >
                 600)) {
-      if ((widget.queryType == QueryType.companyPromotions.value ||
-              (widget.redirectValue != null &&
-                  widget.redirectValue!.isNotEmpty)) &&
-          !isLicensePlateSearch) {
+      if (widget.queryType == QueryType.companyPromotions.value ||
+          (widget.redirectValue != null && widget.redirectValue!.isNotEmpty)) {
         log('searching promotions', name: 'SearchResultPage');
-        if (searchBarCubit.productSearchType != ProductSearchType.all) {
-          searchBarCubit.setProductSearchType(ProductSearchType.all);
-        }
         searchResultCubit.searchProductsV2(
           query: widget.redirectValue!,
           queryType: currentQueryType,
           isRedirect: true,
-        );
-      } else if (widget.productSearchType != null &&
-          isLicensePlateSearch &&
-          widget.query != null &&
-          widget.query!.isNotEmpty) {
-        log('searching license plate', name: 'SearchResultPage');
-        searchResultCubit.searchProductsByLicensePlate(
-          licensePlate: widget.query!,
-        );
-      } else if (widget.productSearchType != null &&
-          isVehicleSearch &&
-          widget.query != null &&
-          widget.query!.isNotEmpty) {
-        log('searching vehicle', name: 'SearchResultPage');
-        final vehicleSpecsFromQuery = VehicleDTO.fromUrl(widget.query!);
-        searchResultCubit.searchProductsByVehicle(
-          vehicleSpecs: vehicleSpecsFromQuery,
         );
       } else if (widget.query != null && widget.query!.isNotEmpty) {
         log('searching query', name: 'SearchResultPage');
@@ -238,16 +193,10 @@ class _SearchResultPageState extends State<SearchResultPage> {
                 return BaseErrorRefreshDisplay(
                   message: state.message,
                   onConfirm: () {
-                    if (isLicensePlateSearch) {
-                      searchResultCubit.searchProductsByLicensePlate(
-                        licensePlate: widget.query!.replaceAll('-', ''),
-                      );
-                    } else {
-                      searchResultCubit.searchProductsV2(
-                        query: searchResultCubit.lastSearchedTerm,
-                        type: searchBarCubit.searchFilterType,
-                      );
-                    }
+                    searchResultCubit.searchProductsV2(
+                      query: searchResultCubit.lastSearchedTerm,
+                      type: searchBarCubit.searchFilterType,
+                    );
                   },
                 );
               }
@@ -311,50 +260,6 @@ class _SearchResultPageState extends State<SearchResultPage> {
                               children: [
                                 if (MaterialTheme.isCompactScreen(context)) ...[
                                   const Gap(16),
-                                  if (searchResultCubit.vehicleProducts !=
-                                      null) ...[
-                                    SoCard(
-                                      padding: const EdgeInsets.all(0),
-                                      child: ExpansionTile(
-                                        leading: const SoIconBubble(
-                                            Icons.directions_car),
-                                        title: Text(searchResultCubit
-                                            .vehicleProducts!
-                                            .vehicle
-                                            .models
-                                            .first
-                                            .name),
-                                        subtitle: Text(
-                                            searchResultCubit
-                                                .vehicleProducts!.vehicle.brand
-                                                .toString(),
-                                            style: const TextStyle(
-                                              fontFamily: soFontFamily,
-                                              fontSize: 12,
-                                              color: SoColor.muted,
-                                            )),
-                                        collapsedBackgroundColor: SoColor.card,
-                                        collapsedIconColor: SoColor.primary,
-                                        iconColor: SoColor.primary,
-                                        backgroundColor: SoColor.card,
-                                        shape: const RoundedRectangleBorder(),
-                                        collapsedShape:
-                                            const RoundedRectangleBorder(),
-                                        childrenPadding: const EdgeInsets.only(
-                                          left: 16,
-                                          right: 16,
-                                          bottom: 16,
-                                        ),
-                                        children: [
-                                          VehicleCardInfo(
-                                            vehicle: searchResultCubit
-                                                .vehicleProducts!.vehicle,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const Gap(10),
-                                  ],
                                   if (products.isNotEmpty) ...[
                                     Row(
                                       children: [

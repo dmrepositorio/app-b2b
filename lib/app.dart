@@ -9,7 +9,6 @@ import 'package:app_jspecas/core/sentry_log/sentry_logs_providers.dart';
 import 'package:app_jspecas/modules/brand/brand_providers.dart';
 import 'package:app_jspecas/modules/favorite/favorite_providers.dart';
 import 'package:app_jspecas/modules/seller/seller_providers.dart';
-import 'package:app_jspecas/modules/vehicle/vehicle_providers.dart';
 import 'package:app_jspecas/modules/webview/webview_providers.dart';
 import 'package:flutter/gestures.dart';
 import 'package:app_jspecas/modules/user/user_providers.dart';
@@ -107,7 +106,6 @@ class App extends StatelessWidget {
         ...AddressProviders.all,
         ...WebviewProviders.all,
         ...MessengerProviders.all,
-        ...VehicleProviders.all,
         ...SellerProviders.all,
         ...CheckoutDependecyInjection.getProvidersCheckout(),
       ],

@@ -7,7 +7,6 @@ import 'package:app_jspecas/modules/product/presentation/bloc/search_result/sear
 import 'package:app_jspecas/modules/product/presentation/bloc/search_result/search_result_states.dart';
 import 'package:app_jspecas/modules/product/presentation/pages/search_result_data_table_source.dart';
 import 'package:app_jspecas/modules/product/presentation/widgets/product_list_sort/product_sort_modal.dart';
-import 'package:app_jspecas/modules/product/presentation/widgets/search_result_list/vehicle_card_info.dart';
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -96,23 +95,6 @@ class _SearchResultTableState extends State<SearchResultTable> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (searchBarCubit.productSearchType ==
-                              ProductSearchType.licensePlate &&
-                          cubit.vehicleProducts?.vehicle != null) ...[
-                        SelectableText.rich(
-                          TextSpan(
-                            text: 'Veículo',
-                            style: Theme.of(context).textTheme.headlineSmall,
-                          ),
-                        ),
-                        const Gap(16),
-                        BaseCard(
-                          child: VehicleCardInfo(
-                            vehicle: cubit.vehicleProducts!.vehicle,
-                          ),
-                        ),
-                        const Gap(16),
-                      ],
                       Row(
                         children: [
                           SelectableText.rich(

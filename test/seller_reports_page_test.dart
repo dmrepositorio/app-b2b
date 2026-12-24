@@ -8,7 +8,6 @@ import 'package:app_jspecas/core/errors/exceptions.dart';
 import 'package:app_jspecas/modules/dashboard/data/datasources/dashboard_datasource.dart';
 import 'package:app_jspecas/modules/dashboard/data/datasources/goal_datasource.dart';
 import 'package:app_jspecas/modules/dashboard/presentation/pages/seller_reports_page.dart';
-import 'package:app_jspecas/modules/sales/data/datasources/plate_history_local_datasource.dart';
 
 /// RestClient de teste que grava exatamente `path` e `queryParameters` de cada
 /// GET e permite responder de forma síncrona ou controlada via Completer.
@@ -316,14 +315,12 @@ void main() {
     Widget montarTela({
       required RestClient client,
       DateTime Function()? agora,
-      Future<List<PlateHistoryEntry>> Function()? carregarPlacas,
     }) {
       return MaterialApp(
         home: SellerReportsPage(
           sellerId: 414,
           restClient: client,
           agora: agora ?? () => dez2026,
-          carregarPlacas: carregarPlacas ?? () async => const [],
         ),
       );
     }
@@ -715,7 +712,7 @@ void main() {
       expect(find.textContaining('Sem dados para'), findsNothing);
     });
 
-    testWidgets('mantem consultas de placa locais e nao estoura em 360x640',
+    testWidgets('nao estoura em 360x640 ao trocar de mes',
         (tester) async {
       tester.view.physicalSize = const Size(360, 640);
       tester.view.devicePixelRatio = 1.0;
@@ -733,15 +730,6 @@ void main() {
       await tester.pumpWidget(
         montarTela(
           client: client,
-          carregarPlacas: () async => [
-            PlateHistoryEntry(
-              placa: 'ABC1D23',
-              marca: 'VW',
-              modelo: 'GOL',
-              ano: '2022',
-              consultadoEm: DateTime(2026, 12, 1, 14, 30),
-            ),
-          ],
         ),
       );
       await tester.pumpAndSettle();
@@ -753,13 +741,6 @@ void main() {
       await tester.tap(find.text('novembro de 2026'));
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(
-        find.text('ABC1D23'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text('Consultas de placa'), findsOneWidget);
-      expect(find.text('ABC1D23'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

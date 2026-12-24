@@ -31,7 +31,7 @@ import 'package:app_jspecas/core/auth/app_permissions.dart';
 import 'package:app_jspecas/modules/dashboard/data/datasources/dashboard_datasource.dart';
 import 'package:app_jspecas/modules/menu/presentation/bloc/menu_cubit.dart';
 import 'package:app_jspecas/modules/orcamento_agente/presentation/pages/orcamento_agente_page.dart';
-import 'package:app_jspecas/modules/sales/presentation/pages/new_sale_page.dart';
+import 'package:app_jspecas/modules/sales/presentation/novo_pedido.dart';
 import 'package:app_jspecas/modules/sales/presentation/pages/sales_orders_page.dart';
 import 'package:app_jspecas/modules/stock/presentation/pages/stock_page.dart';
 import 'package:app_jspecas/modules/visit/presentation/pages/visit_form_page.dart';
@@ -596,12 +596,10 @@ class _DashboardPageState extends State<DashboardPage> {
 
   Future<void> _novoPedido() async {
     final sellerId = getIt<MenuCubit>().user?.sellerId?.toInt();
-    if (sellerId == null) return;
+    final navegador = _ordersNavKey.currentState;
+    if (sellerId == null || navegador == null) return;
 
-    final criado = await _ordersNavKey.currentState?.push<bool>(
-      MaterialPageRoute(builder: (_) => NewSalePage(sellerId: sellerId)),
-    );
-    if (criado == true) {
+    if (await abrirNovoPedido(navegador, sellerId)) {
       _ordersReload.value++;
       _carregarPainel();
     }

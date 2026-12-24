@@ -40,7 +40,6 @@ import 'package:app_jspecas/modules/order/presentation/pages/order_wallet_empty_
 import 'package:app_jspecas/modules/order/presentation/pages/order_wallet_page.dart';
 import 'package:app_jspecas/modules/order/presentation/pages/orders_page.dart';
 import 'package:app_jspecas/modules/product/domain/entities/product.dart';
-import 'package:app_jspecas/modules/product/presentation/bloc/search_result/search_result_cubit.dart';
 import 'package:app_jspecas/modules/product/presentation/pages/product_details_page.dart';
 import 'package:app_jspecas/modules/product/presentation/pages/product_image_details_page.dart';
 import 'package:app_jspecas/modules/product/presentation/pages/search_result_page.dart';
@@ -916,14 +915,10 @@ class AppRouter {
                   path: 'busca',
                   pageBuilder: (context, state) {
                     late final String? query;
-                    late final String productType;
 
                     late final bool isRedirect;
                     late final String? redirectValue;
                     late final String? queryType;
-
-                    productType = state.uri.queryParameters['tipo_produto'] ??
-                        ProductSearchType.all.value;
 
                     if (state.uri.queryParameters.isNotEmpty) {
                       query = state.uri.queryParameters['termo'];
@@ -950,8 +945,6 @@ class AppRouter {
                     return FadeInRoute(
                       child: SearchResultPage(
                         query: query,
-                        productSearchType: ProductSearchType.values.firstWhere(
-                            (element) => element.value == productType),
                         queryType: queryType,
                         isRedirect: isRedirect,
                         redirectValue: redirectValue,

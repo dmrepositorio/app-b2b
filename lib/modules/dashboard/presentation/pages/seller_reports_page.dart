@@ -13,22 +13,19 @@ import 'package:app_jspecas/core/errors/exceptions.dart';
 import 'package:app_jspecas/modules/dashboard/data/datasources/dashboard_datasource.dart';
 import 'package:app_jspecas/modules/dashboard/data/datasources/goal_datasource.dart';
 import 'package:app_jspecas/modules/dashboard/presentation/widgets/seller_flow_ui.dart';
-import 'package:app_jspecas/modules/sales/data/datasources/plate_history_local_datasource.dart';
 import 'package:jslabs_theme/themes/theme.dart';
 
-/// Relatórios do vendedor — meta, vendas e consultas de placa recentes.
+/// Relatórios do vendedor — meta e vendas.
 class SellerReportsPage extends StatefulWidget {
   final int sellerId;
   final RestClient? restClient;
   final DateTime Function()? agora;
-  final Future<List<PlateHistoryEntry>> Function()? carregarPlacas;
 
   const SellerReportsPage({
     super.key,
     required this.sellerId,
     this.restClient,
     this.agora,
-    this.carregarPlacas,
   });
 
   static const _mesesPtBr = <String>[
@@ -65,8 +62,6 @@ class SellerReportsPage extends StatefulWidget {
 
 class _SellerReportsPageState extends State<SellerReportsPage> {
   final _moeda = NumberFormat.simpleCurrency(locale: 'pt_BR');
-  final _dataFmt = DateFormat('dd/MM/yyyy HH:mm');
-  final _historico = PlateHistoryLocalDatasource();
 
   late final DashboardDatasource _api = DashboardDatasource(
     restClient: widget.restClient ?? getIt<RestClient>(),
@@ -77,7 +72,6 @@ class _SellerReportsPageState extends State<SellerReportsPage> {
   late DateTime _mesSelecionado;
 
   SellerDashboard? _dashboard;
-  List<PlateHistoryEntry> _placas = [];
   bool _carregando = true;
   String? _erro;
   int _requisicaoId = 0;
@@ -100,17 +94,6 @@ class _SellerReportsPageState extends State<SellerReportsPage> {
     _carregar();
   }
 
-  Future<List<PlateHistoryEntry>> _carregarPlacasSeguras() async {
-    try {
-      if (widget.carregarPlacas != null) {
-        return await widget.carregarPlacas!();
-      }
-      return await _historico.listar(limite: 10);
-    } catch (_) {
-      return _placas;
-    }
-  }
-
   Future<void> _carregar() async {
     final reqId = ++_requisicaoId;
     final mesPedido = _mesSelecionado;
@@ -122,12 +105,10 @@ class _SellerReportsPageState extends State<SellerReportsPage> {
 
     try {
       final dados = await _api.bySeller(widget.sellerId, mes: mesPedido);
-      final placas = await _carregarPlacasSeguras();
 
       if (!mounted || reqId != _requisicaoId) return;
       setState(() {
         _dashboard = dados;
-        _placas = placas;
         _carregando = false;
       });
     } on ServerException catch (e) {
@@ -264,25 +245,6 @@ class _SellerReportsPageState extends State<SellerReportsPage> {
                           _cardMeta(meta),
                           const Gap(16),
                           _cardDetalhes(meta),
-                        ],
-                        if (_placas.isNotEmpty) ...[
-                          const Gap(24),
-                          const SellerFlowSectionLabel('Consultas de placa'),
-                          SellerFlowCard(
-                            padding: EdgeInsets.zero,
-                            child: Column(
-                              children: [
-                                for (var i = 0; i < _placas.length; i++) ...[
-                                  if (i > 0)
-                                    const Divider(
-                                      height: 1,
-                                      color: MaterialTheme.neutral200,
-                                    ),
-                                  _linhaPlaca(_placas[i]),
-                                ],
-                              ],
-                            ),
-                          ),
                         ],
                       ],
                     ),
@@ -600,52 +562,4 @@ class _SellerReportsPageState extends State<SellerReportsPage> {
     );
   }
 
-  Widget _linhaPlaca(PlateHistoryEntry entrada) {
-    final titulo = entrada.identificado
-        ? [entrada.marca, entrada.modelo, entrada.ano]
-            .where((v) => v != null && v.isNotEmpty)
-            .join(' ')
-        : 'Sem identificação';
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      child: Row(
-        children: [
-          const Icon(
-            Icons.directions_car_filled_outlined,
-            size: 20,
-            color: MaterialTheme.brandOrange,
-          ),
-          const Gap(12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  entrada.placa,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-                Text(
-                  titulo,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: MaterialTheme.neutral600,
-                      ),
-                ),
-              ],
-            ),
-          ),
-          Text(
-            _dataFmt.format(entrada.consultadoEm),
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: MaterialTheme.neutral600,
-                ),
-          ),
-        ],
-      ),
-    );
-  }
 }

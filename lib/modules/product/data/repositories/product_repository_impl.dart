@@ -1,16 +1,14 @@
 // Package imports:
+import 'package:app_jspecas/core/presentation/bloc/search_bar/search_bar_cubit.dart';
 import 'package:app_jspecas/modules/order/data/datasources/order_local_datasource.dart';
 import 'package:app_jspecas/modules/product/domain/entities/product_listing.dart';
 import 'package:app_jspecas/modules/product/domain/entities/product_price.dart';
 import 'package:app_jspecas/modules/product/domain/entities/product_last_price.dart';
-import 'package:app_jspecas/modules/vehicle/domain/entities/product_vehicle_application.dart';
-import 'package:app_jspecas/modules/product/domain/entities/product_vehicle_list.dart';
 import 'package:dartz/dartz.dart';
 
 // Project imports:
 import 'package:app_jspecas/core/errors/exceptions.dart';
 import 'package:app_jspecas/core/errors/failures.dart';
-import 'package:app_jspecas/core/presentation/bloc/search_bar/search_bar_cubit.dart';
 import 'package:app_jspecas/modules/company/data/datasources/company_local_datasource.dart';
 import 'package:app_jspecas/modules/princing_table/data/datasources/local_pricing_table_datasource.dart';
 import 'package:app_jspecas/modules/product/data/datasources/local_product_datasouce.dart';
@@ -311,37 +309,6 @@ class ProductRepositoryImpl implements ProductRepository {
   }
 
   @override
-  Future<Either<Failure, ProductVehicleList>> searchProductsByLicensePlate({
-    required String licensePlate,
-  }) async {
-    try {
-      final productVehicleList =
-          await remoteDataSource.searchProductsByLicensePlate(
-        licensePlate: licensePlate,
-        companyId: companyLocalDataSource.getCompany()!.id.toString(),
-      );
-
-      return Right(productVehicleList);
-    } on ServerException catch (e) {
-      return Left(
-        ServerFailure(
-          statusCode: e.statusCode,
-          title: e.title,
-          message: e.message,
-          show: e.show,
-          traceId: e.traceId,
-        ),
-      );
-    } on Exception catch (e) {
-      return Left(
-        UnexpectedFailure(
-          message: e.toString(),
-        ),
-      );
-    }
-  }
-
-  @override
   Future<Either<Failure, List<Product>>> getSimilarProducts({
     required String partNumber,
     required String companyId,
@@ -454,41 +421,6 @@ class ProductRepositoryImpl implements ProductRepository {
           message: e.message,
           show: e.show,
           traceId: e.traceId,
-        ),
-      );
-    } on Exception catch (e) {
-      return Left(
-        UnexpectedFailure(
-          message: e.toString(),
-        ),
-      );
-    }
-  }
-
-  @override
-  Future<Either<Failure, List<ProductListing>>> searchProductsByVehicle({
-    required VehicleDTO vehicleSpecs,
-  }) async {
-    try {
-      final result = await remoteDataSource.searchProductsByVehicle(
-        vehicleSpecs: vehicleSpecs,
-        companyId: companyLocalDataSource.getCompany()!.id.toString(),
-      );
-
-      return Right(result);
-    } on ServerException catch (e) {
-      return Left(
-        ServerFailure(
-          statusCode: 500,
-          title: e.title,
-          message: e.message,
-        ),
-      );
-    } on CacheException catch (e) {
-      return Left(
-        CacheFailure(
-          title: e.title,
-          message: e.message,
         ),
       );
     } on Exception catch (e) {
@@ -643,39 +575,4 @@ class ProductRepositoryImpl implements ProductRepository {
     }
   }
 
-  @override
-  Future<Either<Failure, List<ProductVehicleApplication>>>
-      getProductApplications({
-    required String partNumber,
-  }) async {
-    try {
-      final vehicles =
-          await remoteDataSource.getProductApplications(partNumber: partNumber);
-
-      return Right(vehicles);
-    } on ServerException catch (e) {
-      return Left(
-        ServerFailure(
-          statusCode: e.statusCode,
-          title: e.title,
-          message: e.message,
-          show: e.show,
-          traceId: e.traceId,
-        ),
-      );
-    } on CacheException catch (e) {
-      return Left(
-        CacheFailure(
-          title: e.title,
-          message: e.message,
-        ),
-      );
-    } on Exception catch (e) {
-      return Left(
-        UnexpectedFailure(
-          message: e.toString(),
-        ),
-      );
-    }
-  }
 }

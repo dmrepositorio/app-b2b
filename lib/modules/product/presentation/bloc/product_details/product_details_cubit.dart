@@ -11,8 +11,6 @@ import 'package:app_jspecas/modules/order/domain/usecases/upsert_active_order_it
 import 'package:app_jspecas/modules/order/presentation/bloc/order_wallet/order_wallet_state.dart';
 import 'package:app_jspecas/modules/product/data/models/product_last_price_model.dart';
 import 'package:app_jspecas/modules/product/presentation/bloc/search_result/search_result_cubit.dart';
-import 'package:app_jspecas/modules/vehicle/data/models/product_vehicle_application_model.dart';
-import 'package:app_jspecas/modules/product/domain/usecases/get_product_applications_vehicle.dart';
 import 'package:app_jspecas/modules/product/domain/usecases/get_product_by_id.dart';
 import 'package:app_jspecas/modules/product/domain/usecases/get_product_last_price.dart';
 import 'package:jslabs_theme/widgets/primitives/modals/alerts/custom_bar.dart';
@@ -60,7 +58,6 @@ class ProductDetailsCubit extends Cubit<ProductDetailsState> {
   late final RetrieveCompany _retrieveCompany;
   late final GetProductById _getProductById;
   late final GetProductLastPrice _getProductLastPrice;
-  late final GetProductApplicationsVehicle _getProductApplicationsVehicle;
 
   late final RetrieveActiveOrder _retrieveActiveOrder;
   late final RetrieveActiveOrderItems _retrieveActiveOrderItems;
@@ -85,7 +82,6 @@ class ProductDetailsCubit extends Cubit<ProductDetailsState> {
   DiscountType _discountType = DiscountType.value;
   bool _haveSimilarProducts = false;
   ProductLastPriceModel? _productLastPrice;
-  List<ProductVehicleApplicationModel> _applicationsVehiclesProducts = [];
 
   final List<PartNumberHistory> partNumberHistory = [];
   ProductStorageAvailability? productStorageAvailability;
@@ -102,7 +98,6 @@ class ProductDetailsCubit extends Cubit<ProductDetailsState> {
     required CarouselSliderController carouselController,
     required GlobalKey<FormState> formKey,
     required GetProductLastPrice getProductLastPrice,
-    required GetProductApplicationsVehicle getProductApplications,
     required RetrieveActiveOrder retrieveActiveOrder,
     required RetrieveActiveOrderItems retrieveActiveOrderItems,
     required UpsertActiveOrderItems upsertActiveOrderItems,
@@ -117,7 +112,6 @@ class ProductDetailsCubit extends Cubit<ProductDetailsState> {
     _carouselController = carouselController;
     _formKey = formKey;
     _getProductLastPrice = getProductLastPrice;
-    _getProductApplicationsVehicle = getProductApplications;
     _retrieveActiveOrder = retrieveActiveOrder;
     _retrieveActiveOrderItems = retrieveActiveOrderItems;
     _upsertActiveOrderItems = upsertActiveOrderItems;
@@ -127,10 +121,7 @@ class ProductDetailsCubit extends Cubit<ProductDetailsState> {
   int get index => _imageCarouselIndex;
   bool get haveSimilarProducts => _haveSimilarProducts;
 
-  bool get haveApplicationsVehicle => _applicationsVehiclesProducts.isNotEmpty;
 
-  List<ProductVehicleApplicationModel> get applicationsVehiclesProducts =>
-      _applicationsVehiclesProducts;
 
   double get totalPrice =>
       ((product?.price?.negotiationPrice ?? 0) * _quantity).toDouble();
@@ -199,7 +190,6 @@ class ProductDetailsCubit extends Cubit<ProductDetailsState> {
       );
 
       _searchProductLastPrice();
-      _searchProductApplicationVehicle();
 
       emit(ProductDetailsLoading(
         isLoadingHistory: false,
@@ -707,29 +697,6 @@ class ProductDetailsCubit extends Cubit<ProductDetailsState> {
         },
       );
     }
-  }
-
-  Future<void> _searchProductApplicationVehicle() async {
-    _applicationsVehiclesProducts.clear();
-
-    final result = await _getProductApplicationsVehicle(
-      GetProductApplicationsVehicleParams(
-        partNumber: product?.partNumber ?? '',
-      ),
-    );
-
-    result.fold(
-      (failure) {
-        log('Failed on request application vehicles (_searchProductApplicationVehicle)');
-      },
-      (applications) {
-        _applicationsVehiclesProducts = applications.map(
-          (e) {
-            return ProductVehicleApplicationModel.fromEntity(e);
-          },
-        ).toList();
-      },
-    );
   }
 
   void clear() {

@@ -1,5 +1,6 @@
 // Flutter imports:
-import 'package:app_jspecas/core/presentation/widgets/search_bar/product_search_type_tabs.dart';
+import 'package:app_jspecas/modules/product/domain/entities/product_listing.dart';
+import 'package:app_jspecas/core/presentation/widgets/search_bar/search_filter_chips.dart';
 import 'package:app_jspecas/core/utils/helpers.dart';
 import 'package:jslabs_theme/widgets/primitives/modals/alerts/custom_bar.dart';
 import 'package:flash/flash_helper.dart';
@@ -30,11 +31,6 @@ class SearchPage extends StatefulWidget {
 class _SearchPageState extends State<SearchPage> {
   late final SearchBarCubit cubit;
 
-  bool get isValidLicensePlate =>
-      cubit.controller.text.length == 8 &&
-      cubit.controller.text.contains('-') &&
-      cubit.controller.text.contains(RegExp(r'[A-Z]'));
-
   bool isShowingWarning = false;
 
   final _campoKey = GlobalKey();
@@ -58,13 +54,6 @@ class _SearchPageState extends State<SearchPage> {
   @override
   void initState() {
     cubit = context.read<SearchBarCubit>();
-
-    cubit.controller.addListener(() {
-      if (cubit.productSearchType == ProductSearchType.licensePlate) {
-        if (!mounted) return;
-        setState(() {});
-      }
-    });
 
     WidgetsBinding.instance.addPostFrameCallback((_) => _focarBusca());
 
@@ -151,7 +140,6 @@ class _SearchPageState extends State<SearchPage> {
       },
       builder: (context, state) {
         final leading = Helpers.searchBarLeading(
-          cubit.productSearchType,
           context,
           enabled: cubit.controller.text.isNotEmpty,
         );
@@ -189,14 +177,8 @@ class _SearchPageState extends State<SearchPage> {
                           child: SoSearchField(
                             hint: 'Buscar produtos',
                             controller: cubit.controller,
-                            onChanged: cubit.productSearchType ==
-                                    ProductSearchType.vehicle
-                                ? null
-                                : cubit.onQueryChanged,
-                            onSubmitted: cubit.productSearchType ==
-                                    ProductSearchType.vehicle
-                                ? null
-                                : (value) => _buscar(value, searchResultCubit),
+                            onChanged: cubit.onQueryChanged,
+                            onSubmitted: (value) => _buscar(value, searchResultCubit),
                           ),
                         ),
                       ),
@@ -238,8 +220,9 @@ class _SearchPageState extends State<SearchPage> {
                   child: SingleChildScrollView(
               child: Column(
                 children: [
-                  ProductSearchTypeTabs(
-                    isValidLicensePlate: isValidLicensePlate,
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
+                    child: SearchFilterChips(),
                   ),
                   const Gap(16),
                   Padding(
@@ -272,11 +255,7 @@ class _SearchPageState extends State<SearchPage> {
                                       cubit.filteredSearchHistory[index];
                                   return ListTile(
                                     contentPadding: const EdgeInsets.all(0),
-                                    leading: SoIconBubble(
-                                      search.searchType != ProductSearchType.all
-                                          ? search.searchType.icon
-                                          : Icons.history,
-                                    ),
+                                    leading: const SoIconBubble(Icons.history),
                                     title: Text(
                                       search.product,
                                       style: const TextStyle(
@@ -287,10 +266,7 @@ class _SearchPageState extends State<SearchPage> {
                                       ),
                                     ),
                                     onTap: () {
-                                      if (cubit.productSearchType ==
-                                              ProductSearchType.all &&
-                                          !cubit
-                                              .validateQuery(search.product)) {
+                                      if (!cubit.validateQuery(search.product)) {
                                         return;
                                       }
 
@@ -325,34 +301,13 @@ class _SearchPageState extends State<SearchPage> {
 
                                       cubit.setInitialQuery(search.product);
 
-                                      if (search.searchType ==
-                                          ProductSearchType.licensePlate) {
-                                        cubit.setProductSearchType(
-                                          ProductSearchType.licensePlate,
-                                        );
-                                        searchResultCubit
-                                            .searchProductsByLicensePlate(
-                                          licensePlate: search.product,
-                                        );
-                                      } else if (search.searchType ==
-                                          ProductSearchType.vehicle) {
-                                        cubit.setProductSearchType(
-                                          ProductSearchType.vehicle,
-                                          vehicleDTO: search.vehicleSpecs,
-                                        );
-                                        searchResultCubit
-                                            .searchProductsByVehicle(
-                                          vehicleSpecs: search.vehicleSpecs!,
-                                        );
-                                      } else {
-                                        cubit.setProductSearchType(
-                                          ProductSearchType.all,
-                                        );
-                                        searchResultCubit.searchProductsV2(
-                                          type: cubit.searchFilterType,
-                                          query: search.product,
-                                        );
-                                      }
+                                      cubit.setSearchFilterType(
+                                        SearchProductListingType.name,
+                                      );
+                                      searchResultCubit.searchProductsV2(
+                                        type: cubit.searchFilterType,
+                                        query: search.product,
+                                      );
 
                                       while (context.canPop()) {
                                         context.pop();
@@ -398,26 +353,8 @@ class _SearchPageState extends State<SearchPage> {
                                         productSearchHistory: search,
                                       );
                                     },
-                                    trailing: search.searchType ==
-                                            ProductSearchType.vehicle
-                                        ? null
-                                        : GestureDetector(
+                                    trailing: GestureDetector(
                                             onTap: () {
-                                              if (search.searchType ==
-                                                  ProductSearchType
-                                                      .licensePlate) {
-                                                cubit.setProductSearchType(
-                                                  ProductSearchType
-                                                      .licensePlate,
-                                                );
-                                                cubit.setSearchTerm(
-                                                    search.product);
-                                              } else if (search.searchType ==
-                                                  ProductSearchType.all) {
-                                                cubit.setProductSearchType(
-                                                  ProductSearchType.all,
-                                                );
-                                              }
                                               cubit.setSearchTerm(
                                                   search.product);
                                             },
