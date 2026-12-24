@@ -1,14 +1,12 @@
 // Package imports:
+import 'package:app_jspecas/core/presentation/bloc/search_bar/search_bar_cubit.dart';
 import 'package:app_jspecas/modules/product/domain/entities/product_listing.dart';
 import 'package:app_jspecas/modules/product/domain/entities/product_price.dart';
 import 'package:app_jspecas/modules/product/domain/entities/product_last_price.dart';
-import 'package:app_jspecas/modules/vehicle/domain/entities/product_vehicle_application.dart';
-import 'package:app_jspecas/modules/product/domain/entities/product_vehicle_list.dart';
 import 'package:dartz/dartz.dart';
 
 // Project imports:
 import 'package:app_jspecas/core/errors/failures.dart';
-import 'package:app_jspecas/core/presentation/bloc/search_bar/search_bar_cubit.dart';
 import 'package:app_jspecas/modules/product/domain/entities/part_number_history.dart';
 import 'package:app_jspecas/modules/product/domain/entities/product.dart';
 import 'package:app_jspecas/modules/product/domain/entities/product_search_history.dart';
@@ -60,14 +58,6 @@ abstract interface class ProductRepository {
     required List<ProductSearchHistory> productSearchHistory,
   });
 
-  Future<Either<Failure, List<ProductListing>>> searchProductsByVehicle({
-    required VehicleDTO vehicleSpecs,
-  });
-
-  Future<Either<Failure, ProductVehicleList>> searchProductsByLicensePlate({
-    required String licensePlate,
-  });
-
   Future<Either<Failure, List<Product>>> getSimilarProducts({
     required String partNumber,
     required String companyId,
@@ -101,8 +91,4 @@ abstract interface class ProductRepository {
     required String customerId,
   });
 
-  Future<Either<Failure, List<ProductVehicleApplication>>>
-      getProductApplications({
-    required String partNumber,
-  });
 }

@@ -25,7 +25,6 @@ import 'package:app_jspecas/modules/product/product_dependency_injection.dart';
 import 'package:app_jspecas/modules/region/region_dependency_injection.dart';
 import 'package:app_jspecas/modules/seller/seller_dependency_injection.dart';
 import 'package:app_jspecas/modules/shipping/shipping_dependency_injection.dart';
-import 'package:app_jspecas/modules/vehicle/vehicle_dependency_injection.dart';
 import 'package:app_jspecas/modules/webview/webview_dependency_injection.dart';
 import 'package:app_jspecas/modules/user/user_dependency_injection.dart';
 
@@ -59,7 +58,6 @@ Future<void> injectDependecies() async {
   await AddressDependencyInjection().inject();
   await WebViewDependencyInjection().inject();
   await MessengerDependencyInjection().inject();
-  await VehicleDependencyInjection().inject();
   await SellerDependencyInjection().inject();
 
   //* External

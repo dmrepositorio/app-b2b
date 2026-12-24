@@ -1,14 +1,12 @@
 // Project imports:
-import 'package:app_jspecas/core/data/datasources/rest_client.dart';
 import 'package:app_jspecas/core/presentation/bloc/search_bar/search_bar_cubit.dart';
+import 'package:app_jspecas/core/data/datasources/rest_client.dart';
 import 'package:app_jspecas/modules/product/data/models/part_number_history_model.dart';
 import 'package:app_jspecas/modules/product/data/models/product_listing_model.dart';
 import 'package:app_jspecas/modules/product/data/models/product_last_price_model.dart';
 import 'package:app_jspecas/modules/product/data/models/product_model.dart';
 import 'package:app_jspecas/modules/product/data/models/product_price_model.dart';
 import 'package:app_jspecas/modules/product/data/models/product_storage_availability_model.dart';
-import 'package:app_jspecas/modules/vehicle/data/models/product_vehicle_application_model.dart';
-import 'package:app_jspecas/modules/product/data/models/product_vehicle_list_model.dart';
 import 'package:app_jspecas/modules/product/domain/entities/product.dart';
 import 'package:app_jspecas/modules/product/domain/entities/product_listing.dart';
 import 'package:app_jspecas/modules/product/domain/usecases/search_products.dart';
@@ -67,11 +65,6 @@ abstract class RemoteProductDataSource {
     required String productId,
   });
 
-  Future<ProductVehicleListModel> searchProductsByLicensePlate({
-    required String licensePlate,
-    required String companyId,
-  });
-
   Future<List<ProductModel>> getSimilarProducts({
     required String partNumber,
     required String companyId,
@@ -94,11 +87,6 @@ abstract class RemoteProductDataSource {
     required String negotiationId,
   });
 
-  Future<List<ProductListingModel>> searchProductsByVehicle({
-    required VehicleDTO vehicleSpecs,
-    required String companyId,
-  });
-
   Future<List<ProductListingModel>> searchProductsByCategory({
     required String categoryId,
     required String companyId,
@@ -119,9 +107,6 @@ abstract class RemoteProductDataSource {
     required String customerId,
   });
 
-  Future<List<ProductVehicleApplicationModel>> getProductApplications({
-    required String partNumber,
-  });
 }
 
 class RemoteProductDataSourceImpl implements RemoteProductDataSource {
@@ -388,25 +373,6 @@ class RemoteProductDataSourceImpl implements RemoteProductDataSource {
   }
 
   @override
-  Future<ProductVehicleListModel> searchProductsByLicensePlate({
-    required String licensePlate,
-    required String companyId,
-  }) async {
-    final queryParameters = {
-      'plate': licensePlate,
-      'company': companyId,
-      'by': 'plate',
-    };
-
-    final response = await restClient.get(
-      '/v2/products/vehicle',
-      queryParameters: queryParameters,
-    );
-
-    return ProductVehicleListModel.fromJson(json: response);
-  }
-
-  @override
   Future<List<ProductListingModel>> searchProductsV2({
     required String query,
     required SearchProductListingType searchProductListingType,
@@ -455,46 +421,6 @@ class RemoteProductDataSourceImpl implements RemoteProductDataSource {
     if (response is List) {
       return response
           .map<ProductPriceModel>((e) => ProductPriceModel.fromJson(json: e))
-          .toList();
-    }
-
-    return [];
-  }
-
-  @override
-  Future<List<ProductListingModel>> searchProductsByVehicle({
-    required VehicleDTO vehicleSpecs,
-    required String companyId,
-    String? query,
-  }) async {
-    final brandId = vehicleSpecs.brandId;
-    final name = vehicleSpecs.name;
-    final year = vehicleSpecs.year;
-    final model = vehicleSpecs.model;
-    final engine = vehicleSpecs.engine;
-    final configuration = vehicleSpecs.configuration;
-
-    final queryParameters = {
-      'by': 'specs',
-      'company': companyId,
-      'brand_id': brandId,
-      'name': name,
-      'year': year,
-      'model': model,
-      'q': query,
-      'engine': engine,
-      'configuration': configuration,
-    };
-
-    final response = await restClient.get(
-      '/v2/products/vehicle',
-      queryParameters: queryParameters,
-    );
-
-    if (response is List) {
-      return response
-          .map<ProductListingModel>(
-              (e) => ProductListingModel.fromJson(json: e))
           .toList();
     }
 
@@ -592,16 +518,4 @@ class RemoteProductDataSourceImpl implements RemoteProductDataSource {
     return ProductLastPriceModel.fromJson(response);
   }
 
-  @override
-  Future<List<ProductVehicleApplicationModel>> getProductApplications({
-    required String partNumber,
-  }) async {
-    final response = await restClient.get(
-      '/vehicle/from-partnumber/$partNumber',
-    );
-
-    return (response as List)
-        .map((json) => ProductVehicleApplicationModel.fromJson(json))
-        .toList();
-  }
 }

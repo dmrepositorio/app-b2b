@@ -7,7 +7,6 @@ import 'package:app_jspecas/modules/favorite/presentation/bloc/favorite_state.da
 import 'package:app_jspecas/modules/favorite/presentation/widgets/favorite_button.dart';
 import 'package:app_jspecas/modules/product/presentation/bloc/products_carousel/products_carousel_cubit.dart';
 import 'package:app_jspecas/modules/product/presentation/widgets/carousel_products/generic_carousel_products.dart';
-import 'package:app_jspecas/modules/product/presentation/widgets/product_application/application_table.dart';
 import 'package:app_jspecas/modules/product/presentation/widgets/product_details_last_price.dart';
 import 'package:jslabs_theme/themes/theme.dart';
 import 'package:app_jspecas/modules/menu/presentation/bloc/menu_cubit.dart';
@@ -470,22 +469,6 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
                                     },
                                   ),
                                 ),
-                                if (cubit
-                                    .applicationsVehiclesProducts.isNotEmpty)
-                                  Column(
-                                    children: [
-                                      const Gap(15),
-                                      Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                        ),
-                                        child: ApplicationTable(
-                                          productApplications: cubit
-                                              .applicationsVehiclesProducts,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
                                 const Gap(15),
                                 Padding(
                                   padding:

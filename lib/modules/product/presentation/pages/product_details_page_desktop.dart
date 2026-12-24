@@ -7,7 +7,6 @@ import 'package:app_jspecas/modules/menu/presentation/bloc/menu_cubit.dart';
 import 'package:app_jspecas/modules/order/presentation/bloc/order_wallet/order_wallet_cubit.dart';
 import 'package:app_jspecas/modules/product/presentation/bloc/products_carousel/products_carousel_cubit.dart';
 import 'package:app_jspecas/modules/product/presentation/widgets/carousel_products/generic_carousel_products.dart';
-import 'package:app_jspecas/modules/product/presentation/widgets/product_application/application_table.dart';
 import 'package:app_jspecas/modules/product/presentation/widgets/product_card/chip_promotion.dart';
 import 'package:app_jspecas/modules/product/presentation/widgets/product_details_last_price.dart';
 import 'package:app_jspecas/modules/product/presentation/widgets/product_price_info.dart';
@@ -32,7 +31,6 @@ import 'package:app_jspecas/core/ui/social_ui.dart';
 
 enum ProductDetailsPageDesktopSections {
   similarProducts,
-  applicationsVehicles,
   stockAvailability,
   traits,
   partNumberHistory,
@@ -54,7 +52,6 @@ class _ProductDetailsPageDesktopState extends State<ProductDetailsPageDesktop>
   final GlobalKey _productTraitsKey = GlobalKey();
   final GlobalKey _productPartNumberHistoryKey = GlobalKey();
   final GlobalKey _similarProductsKey = GlobalKey();
-  final GlobalKey _applicationsVehicles = GlobalKey();
 
   TabController? _tabController;
   double positionControll = 0;
@@ -90,9 +87,6 @@ class _ProductDetailsPageDesktopState extends State<ProductDetailsPageDesktop>
       context.read<ProductDetailsCubit>().haveSimilarProducts
           ? null
           : ProductDetailsPageDesktopSections.similarProducts,
-      context.read<ProductDetailsCubit>().haveApplicationsVehicle
-          ? null
-          : ProductDetailsPageDesktopSections.applicationsVehicles,
     ]);
   }
 
@@ -120,17 +114,6 @@ class _ProductDetailsPageDesktopState extends State<ProductDetailsPageDesktop>
         alignment: alignmentScrollable +
             (MaterialTheme.getScreenSize(context) == ScreenSize.large
                 ? 0.6
-                : 0.2),
-        duration: const Duration(milliseconds: 500),
-        curve: Curves.easeInOut,
-      );
-    } else if (cubit.haveApplicationsVehicle &&
-        section == ProductDetailsPageDesktopSections.applicationsVehicles) {
-      Scrollable.ensureVisible(
-        _applicationsVehicles.currentContext!,
-        alignment: alignmentScrollable +
-            (MaterialTheme.getScreenSize(context) == ScreenSize.large
-                ? 0.5
                 : 0.2),
         duration: const Duration(milliseconds: 500),
         curve: Curves.easeInOut,
@@ -242,9 +225,6 @@ class _ProductDetailsPageDesktopState extends State<ProductDetailsPageDesktop>
     switch (section) {
       case ProductDetailsPageDesktopSections.similarProducts:
         return _similarProductsKey.currentContext?.findRenderObject()
-            as RenderBox?;
-      case ProductDetailsPageDesktopSections.applicationsVehicles:
-        return _applicationsVehicles.currentContext?.findRenderObject()
             as RenderBox?;
       case ProductDetailsPageDesktopSections.stockAvailability:
         return _productStorageAvailabilityKey.currentContext?.findRenderObject()
@@ -382,22 +362,6 @@ class _ProductDetailsPageDesktopState extends State<ProductDetailsPageDesktop>
                                 },
                               ),
                             ),
-                            if (cubit.haveApplicationsVehicle)
-                              Column(
-                                children: [
-                                  const Gap(22),
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 22.0,
-                                    ),
-                                    child: ApplicationTable(
-                                      key: _applicationsVehicles,
-                                      productApplications:
-                                          cubit.applicationsVehiclesProducts,
-                                    ),
-                                  ),
-                                ],
-                              ),
                             const Gap(22),
                             Padding(
                               padding:
@@ -570,21 +534,6 @@ class _ProductDetailsPageDesktopState extends State<ProductDetailsPageDesktop>
                                     Tab(
                                       child: Text(
                                         'Produtos Similares',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodyMedium
-                                            ?.copyWith(
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .onSurface,
-                                            ),
-                                      ),
-                                    ),
-                                  ],
-                                  if (cubit.haveApplicationsVehicle) ...[
-                                    Tab(
-                                      child: Text(
-                                        'Aplicações',
                                         style: Theme.of(context)
                                             .textTheme
                                             .bodyMedium

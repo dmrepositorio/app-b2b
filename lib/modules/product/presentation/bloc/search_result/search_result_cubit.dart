@@ -15,13 +15,10 @@ import 'package:app_jspecas/modules/product/data/models/product_listing_model.da
 import 'package:app_jspecas/modules/product/data/models/product_price_model.dart';
 import 'package:app_jspecas/modules/product/domain/entities/product_listing.dart';
 import 'package:app_jspecas/modules/product/domain/entities/product_price.dart';
-import 'package:app_jspecas/modules/product/domain/entities/product_vehicle_list.dart';
 import 'package:app_jspecas/modules/product/domain/usecases/get_products_prices.dart';
 import 'package:app_jspecas/modules/product/domain/usecases/search_products_by_brand.dart';
 import 'package:app_jspecas/modules/product/domain/usecases/search_products_by_category.dart';
-import 'package:app_jspecas/modules/product/domain/usecases/search_products_by_license_plate.dart';
 import 'package:app_jspecas/modules/product/domain/usecases/search_products_by_promotions.dart';
-import 'package:app_jspecas/modules/product/domain/usecases/search_products_by_vehicle.dart';
 import 'package:app_jspecas/modules/product/domain/usecases/search_products_v2.dart';
 import 'package:app_jspecas/modules/product/presentation/widgets/product_list_filter/product_filter_modal.dart';
 import 'package:app_jspecas/modules/product/presentation/widgets/product_list_sort/product_sort_modal.dart';
@@ -67,69 +64,8 @@ extension QueryTypeExtension on QueryType {
   }
 }
 
-enum ProductSearchType {
-  all,
-  licensePlate,
-  vehicle,
-  // partNumber,
-}
-
-extension ProductSearchTypeExtension on ProductSearchType {
-  String get value {
-    switch (this) {
-      case ProductSearchType.all:
-        return 'all';
-      case ProductSearchType.licensePlate:
-        return 'license_plate';
-      case ProductSearchType.vehicle:
-        return 'vehicle';
-      // case ProductSearchType.partNumber:
-      //   return 'part_number';
-      default:
-        return 'all';
-    }
-  }
-
-  String get label {
-    switch (this) {
-      case ProductSearchType.all:
-        return 'Busca Geral';
-      case ProductSearchType.licensePlate:
-        return 'Placa';
-      case ProductSearchType.vehicle:
-        return 'Veículo';
-      // case ProductSearchType.partNumber:
-      //   return 'Número de peça';
-      default:
-        return 'Busca Geral';
-    }
-  }
-
-  IconData get icon {
-    switch (this) {
-      case ProductSearchType.all:
-        return Icons.search;
-      case ProductSearchType.licensePlate:
-        return Icons.money;
-      case ProductSearchType.vehicle:
-        return Icons.directions_car;
-      // case ProductSearchType.partNumber:
-      //   return Icons.build;
-      default:
-        return Icons.search;
-    }
-  }
-}
-
-enum VehicleSearchType {
-  licensePlate,
-  specs,
-}
-
 class SearchResultCubit extends Cubit<SearchResultState> {
   late final SearchProductsV2 _searchProductsV2;
-  late final SearchProductsByLicensePlate _searchProductsByLicensePlate;
-  late final SearchProductsByVehicle _searchProductsByVehicle;
   late final SearchProductsByCategory _searchProductsByCategory;
   late final SearchProductsByBrand _searchProductsByBrand;
   late final SearchProductsByPromotions _searchProductsByPromotions;
@@ -174,14 +110,11 @@ class SearchResultCubit extends Cubit<SearchResultState> {
 
   Category? _categorySearch;
   Brand? _brandSearch;
-  ProductVehicleList? _vehicleProducts;
 
   late final ScrollController _scrollController;
 
   SearchResultCubit({
     required SearchProductsV2 searchProductsV2,
-    required SearchProductsByLicensePlate searchProductsByLicensePlate,
-    required SearchProductsByVehicle searchProductsByVehicle,
     required SearchProductsByCategory searchProductsByCategory,
     required SearchProductsByBrand searchProductsByBrand,
     required SearchProductsByPromotions searchProductsByPromotions,
@@ -196,8 +129,6 @@ class SearchResultCubit extends Cubit<SearchResultState> {
           SearchResultInitial(),
         ) {
     _searchProductsV2 = searchProductsV2;
-    _searchProductsByLicensePlate = searchProductsByLicensePlate;
-    _searchProductsByVehicle = searchProductsByVehicle;
     _searchProductsByCategory = searchProductsByCategory;
     _searchProductsByBrand = searchProductsByBrand;
     _searchProductsByPromotions = searchProductsByPromotions;
@@ -217,7 +148,6 @@ class SearchResultCubit extends Cubit<SearchResultState> {
 
   Category? get getCategorySearch => _categorySearch;
   Brand? get getBrandSearch => _brandSearch;
-  ProductVehicleList? get vehicleProducts => _vehicleProducts;
   List<ProductListing> get productListings => _productListings;
   List<ProductListing> get filteredProductListings =>
       _filteredProductListings.isEmpty
@@ -453,8 +383,7 @@ class SearchResultCubit extends Cubit<SearchResultState> {
     _lastSearchType = type;
   }
 
-  void infiniteScrolling(ScrollController scrollController,
-      {ProductSearchType productSearchType = ProductSearchType.all}) {
+  void infiniteScrolling(ScrollController scrollController) {
     if (scrollController.position.pixels >=
             (scrollController.position.maxScrollExtent -
                 triggerFetchDistanceFromBottom) &&
@@ -1434,7 +1363,6 @@ class SearchResultCubit extends Cubit<SearchResultState> {
       _selectedProductFilters.clear();
       _lastPriceindex = 0;
       _page = 0;
-      _vehicleProducts = null;
       // setLastSearchType(QueryType.query);
     }
 
@@ -1587,118 +1515,6 @@ class SearchResultCubit extends Cubit<SearchResultState> {
 
   bool isValidExtraFilters() {
     return (getCategorySearch != null || getBrandSearch != null);
-  }
-
-  Future<void> searchProductsByLicensePlate({
-    required String licensePlate,
-    bool autoFetch = false,
-  }) async {
-    getIt<SearchBarCubit>().setProductSearchType(
-      ProductSearchType.licensePlate,
-    );
-    _updateSearchBar(licensePlate);
-    if (!autoFetch) {
-      _vehicleProducts = null;
-      _pagedProductListings.clear();
-      _productListings.clear();
-      _productPrices.clear();
-      _selectedProductFilters.clear();
-      _lastPriceindex = 0;
-      _page = 0;
-      _filteredProductListings.clear();
-      _filterTerm = null;
-      _filterSearchController.clear();
-      setLastSearchType(QueryType.query);
-    }
-    emit(
-      SearchResultLoading(
-        isFirstFetch: _page == 0,
-        oldProducts: _pagedProductListings,
-      ),
-    );
-
-    final result = await _searchProductsByLicensePlate(
-      SearchProductsByLicensePlateParams(
-        licensePlate: licensePlate.replaceAll('-', '').replaceAll(' ', ''),
-      ),
-    );
-
-    result.fold(
-      (failure) {
-        emit(
-          SearchResultError(
-            title: Helpers.mapFailureToTitle(failure),
-            message: Helpers.mapFailureToMessage(failure),
-          ),
-        );
-      },
-      (vehicleProducts) async {
-        _vehicleProducts = vehicleProducts;
-
-        await _setSearchedProducts(
-          lastQuery: licensePlate,
-          products: vehicleProducts.products,
-        );
-      },
-    );
-  }
-
-  Future<void> searchProductsByVehicle({VehicleDTO? vehicleSpecs}) async {
-    final vehicle = vehicleSpecs ?? getIt<SearchBarCubit>().vehicleDTO;
-
-    if (!vehicle.hasValidUrl) {
-      return;
-    }
-
-    getIt<SearchBarCubit>().setProductSearchType(
-      ProductSearchType.vehicle,
-      vehicleDTO: vehicle,
-      initFields: false,
-    );
-
-    _updateSearchBar(vehicle.queryName);
-
-    _vehicleProducts = null;
-    _pagedProductListings.clear();
-    _productListings.clear();
-    _productPrices.clear();
-    _selectedProductFilters.clear();
-    _lastPriceindex = 0;
-    _page = 0;
-    setLastSearchType(QueryType.query);
-
-    emit(
-      SearchResultLoading(
-        isFirstFetch: _page == 0,
-        oldProducts: _pagedProductListings,
-      ),
-    );
-
-    final result = await _searchProductsByVehicle(
-      SearchProductsByVehicleParams(
-        vehicleSpecs: vehicle,
-      ),
-    );
-
-    result.fold(
-      (failure) {
-        emit(
-          SearchResultError(
-            title: Helpers.mapFailureToTitle(failure),
-            message: Helpers.mapFailureToMessage(failure),
-          ),
-        );
-      },
-      (products) async {
-        _productListings.clear();
-        _productListings.addAll(products);
-
-        await _setSearchedProducts(
-          lastQuery: vehicle.queryName,
-          products: products,
-        );
-      },
-    );
   }
 
   void setRedirectValue(String? value) {

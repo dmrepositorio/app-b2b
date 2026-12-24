@@ -1,8 +1,7 @@
 // Flutter imports:
 
-import 'package:app_jspecas/core/presentation/widgets/search_bar/product_search_type_tabs.dart';
+import 'package:app_jspecas/core/presentation/widgets/search_bar/search_filter_chips.dart';
 import 'package:app_jspecas/modules/product/domain/entities/product_listing.dart';
-import 'package:brasil_fields/brasil_fields.dart';
 import 'package:jslabs_theme/widgets/primitives/modals/alerts/custom_bar.dart';
 import 'package:flash/flash_helper.dart';
 import 'package:flutter/material.dart';
@@ -34,11 +33,6 @@ class _DesktopSearchFieldState extends State<DesktopSearchField> {
 
   MenuController? menuController;
 
-  bool get isValidLicensePlate =>
-      cubit.controller.text.length == 8 &&
-      cubit.controller.text.contains('-') &&
-      cubit.controller.text.contains(RegExp(r'[A-Z]'));
-
   bool isShowingWarning = false;
 
   @override
@@ -49,13 +43,6 @@ class _DesktopSearchFieldState extends State<DesktopSearchField> {
     searchResultCubit = context.read<SearchResultCubit>();
 
     _webSearchFieldKey = GlobalKey<FormFieldState<String>>();
-
-    cubit.controller.addListener(() {
-      if (cubit.productSearchType == ProductSearchType.licensePlate) {
-        if (!mounted) return;
-        setState(() {});
-      }
-    });
 
     cubit.webSearchBarFocusNode.addListener(() {
       if (cubit.webSearchBarFocusNode.hasFocus &&
@@ -84,8 +71,6 @@ class _DesktopSearchFieldState extends State<DesktopSearchField> {
   void _search(
     String query, {
     MenuController? controller,
-    ProductSearchType? type,
-    VehicleDTO? vehicleSpecs,
   }) {
     if (_lastSearchHasAlreadyBeenSearched(
       query: query,
@@ -115,50 +100,26 @@ class _DesktopSearchFieldState extends State<DesktopSearchField> {
       return;
     }
 
-    if (cubit.productSearchType == ProductSearchType.all &&
-        !cubit.validateQuery(query)) {
+    if (!cubit.validateQuery(query)) {
       return;
     }
     cubit.setInitialQuery(query);
-    if ((type ?? cubit.productSearchType) == ProductSearchType.licensePlate) {
-      cubit.setProductSearchType(ProductSearchType.licensePlate);
-    } else if ((type ?? cubit.productSearchType) == ProductSearchType.vehicle) {
-      cubit.setProductSearchType(
-        ProductSearchType.vehicle,
-        vehicleDTO: vehicleSpecs,
-        initFields: false,
-      );
-    }
     cubit.addSearchHistory(
       query: query,
-      type: type ?? cubit.productSearchType,
     );
 
     while (context.canPop()) {
       context.pop();
     }
 
-    if (type == ProductSearchType.vehicle) {
-      GoRouter.of(context).pushRoute(
-        AppRoutes.productSearch,
-        queryParameters: {
-          'tipo_produto': type?.value ?? cubit.productSearchType.value,
-          'tipo_filtro': cubit.searchFilterType.value,
-          'tipo_busca': QueryType.query.value,
-          'termo': vehicleSpecs?.urlName,
-        },
-      );
-    } else {
-      GoRouter.of(context).pushRoute(
-        AppRoutes.productSearch,
-        queryParameters: {
-          'tipo_produto': type?.value ?? cubit.productSearchType.value,
-          'tipo_filtro': cubit.searchFilterType.value,
-          'tipo_busca': QueryType.query.value,
-          'termo': query,
-        },
-      );
-    }
+    GoRouter.of(context).pushRoute(
+      AppRoutes.productSearch,
+      queryParameters: {
+        'tipo_filtro': cubit.searchFilterType.value,
+        'tipo_busca': QueryType.query.value,
+        'termo': query,
+      },
+    );
     if (controller != null && controller.isOpen) {
       controller.close();
     }
@@ -196,22 +157,7 @@ class _DesktopSearchFieldState extends State<DesktopSearchField> {
                     return Row(
                       children: [
                         Expanded(
-                          child: GestureDetector(
-                            onTap: () {
-                              if (cubit.productSearchType ==
-                                  ProductSearchType.all) {
-                                return;
-                              }
-                              cubit.dropdownController.show();
-                              if (controller.isOpen) {
-                                controller.close();
-                              } else {
-                                controller.open();
-                              }
-                            },
                             child: TextField(
-                              enabled: cubit.productSearchType !=
-                                  ProductSearchType.vehicle,
                               focusNode: cubit.webSearchBarFocusNode,
                               key: _webSearchFieldKey,
                               decoration: InputDecoration(
@@ -245,35 +191,14 @@ class _DesktopSearchFieldState extends State<DesktopSearchField> {
                                     .textTheme
                                     .bodySmall
                                     ?.copyWith(
-                                        color: cubit.productSearchType ==
-                                                ProductSearchType.all
-                                            ? Theme.of(context)
+                                        color: Theme.of(context)
                                                 .colorScheme
-                                                .secondaryContainer
-                                            : Theme.of(context)
-                                                .colorScheme
-                                                .secondaryContainer
-                                                .withOpacity(0.5)),
+                                                .secondaryContainer),
                                 filled: true,
                                 fillColor:
                                     Theme.of(context).colorScheme.outline,
-                                prefix: cubit.controller.text.isNotEmpty
-                                    ? Helpers.searchBarLeading(
-                                        cubit.productSearchType,
-                                        context,
-                                        enabled: cubit.productSearchType ==
-                                                ProductSearchType.licensePlate
-                                            ? isValidLicensePlate
-                                            : cubit.controller.text.isNotEmpty,
-                                      )
-                                    : null,
                               ),
                               autofocus: false,
-                              inputFormatters: [
-                                if (cubit.productSearchType ==
-                                    ProductSearchType.licensePlate)
-                                  PlacaVeiculoInputFormatter(),
-                              ],
                               onChanged: (query) {
                                 cubit.onQueryChanged(query);
                               },
@@ -282,18 +207,12 @@ class _DesktopSearchFieldState extends State<DesktopSearchField> {
                               },
                               controller: cubit.controller,
                             ),
-                          ),
                         ),
                         InkWell(
-                          onTap: cubit.productSearchType ==
-                                  ProductSearchType.vehicle
-                              ? null
-                              : () async {
+                          onTap: () {
                                   _search(
                                     cubit.controller.text,
                                     controller: controller,
-                                    type: cubit.productSearchType,
-                                    vehicleSpecs: cubit.vehicleDTO,
                                   );
                                 },
                           borderRadius: const BorderRadius.only(
@@ -336,10 +255,7 @@ class _DesktopSearchFieldState extends State<DesktopSearchField> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          ProductSearchTypeTabs(
-                            isValidLicensePlate: isValidLicensePlate,
-                            menuController: menuController,
-                          ),
+                          const SearchFilterChips(),
                           // Text(
                           //   'Tipo de busca',
                           //   style: Theme.of(context).textTheme.bodySmall,
@@ -456,13 +372,7 @@ class _DesktopSearchFieldState extends State<DesktopSearchField> {
                                     (search) {
                                       return ListTile(
                                         contentPadding: const EdgeInsets.all(0),
-                                        leading: Icon(
-                                          search.searchType !=
-                                                  ProductSearchType.all
-                                              ? search.searchType.icon
-                                              : Icons.history,
-                                          size: 24,
-                                        ),
+                                        leading: const Icon(Icons.history, size: 24),
                                         title: Text(
                                           search.product,
                                           style: Theme.of(context)
@@ -481,8 +391,6 @@ class _DesktopSearchFieldState extends State<DesktopSearchField> {
                                           _search(
                                             search.product,
                                             controller: menuController,
-                                            type: search.searchType,
-                                            vehicleSpecs: search.vehicleSpecs,
                                           );
                                         },
                                         trailing: TextButton(

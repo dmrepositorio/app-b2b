@@ -3,12 +3,9 @@ import 'package:app_jspecas/core/presentation/bloc/search_bar/search_bar_cubit.d
 import 'package:app_jspecas/modules/product/domain/usecases/get_products_prices.dart';
 import 'package:app_jspecas/modules/product/domain/usecases/search_products_by_brand.dart';
 import 'package:app_jspecas/modules/product/domain/usecases/search_products_by_category.dart';
-import 'package:app_jspecas/modules/product/domain/usecases/get_product_applications_vehicle.dart';
 import 'package:app_jspecas/modules/product/domain/usecases/get_product_last_price.dart';
-import 'package:app_jspecas/modules/product/domain/usecases/search_products_by_license_plate.dart';
 import 'package:app_jspecas/modules/product/domain/usecases/get_similar_products.dart';
 import 'package:app_jspecas/modules/product/domain/usecases/search_products_by_promotions.dart';
-import 'package:app_jspecas/modules/product/domain/usecases/search_products_by_vehicle.dart';
 import 'package:app_jspecas/modules/product/domain/usecases/search_products_v2.dart';
 import 'package:app_jspecas/modules/product/presentation/bloc/products_carousel/products_carousel_cubit.dart';
 import 'package:flutter/material.dart';
@@ -91,12 +88,6 @@ class ProductDependecyInjection implements DependencyInjection {
         repository: getIt(),
       ),
     );
-    getIt.registerLazySingleton<SearchProductsByLicensePlate>(
-      () => SearchProductsByLicensePlate(
-        repository: getIt(),
-      ),
-    );
-
     getIt.registerLazySingleton<GetSimilarProducts>(
       () => GetSimilarProducts(
         repository: getIt(),
@@ -127,19 +118,8 @@ class ProductDependecyInjection implements DependencyInjection {
         repository: getIt(),
       ),
     );
-    getIt.registerLazySingleton<SearchProductsByVehicle>(
-      () => SearchProductsByVehicle(
-        repository: getIt(),
-      ),
-    );
     getIt.registerLazySingleton<GetProductLastPrice>(
       () => GetProductLastPrice(
-        repository: getIt(),
-      ),
-    );
-
-    getIt.registerLazySingleton<GetProductApplicationsVehicle>(
-      () => GetProductApplicationsVehicle(
         repository: getIt(),
       ),
     );
@@ -151,29 +131,16 @@ class ProductDependecyInjection implements DependencyInjection {
         controller: getIt(),
         retrieveSearchHistory: getIt(),
         updateSearchHistory: getIt(),
-        getVehicleLines: getIt(),
-        getVehicleBrands: getIt(),
-        getVehicleModels: getIt(),
-        getVehicleNames: getIt(),
-        getVehicleYears: getIt(),
         dropdownController: getIt(),
         dropdownLink: LayerLink(),
         listKey: GlobalKey<AnimatedListState>(),
         searchResultFocusNode: FocusNode(),
         webSearchBarFocusNode: FocusNode(),
-        lineController: TextEditingController(),
-        brandController: TextEditingController(),
-        nameController: TextEditingController(),
-        modelController: TextEditingController(),
-        yearController: TextEditingController(),
-        vehicleSearchFormKey: GlobalKey<FormState>(),
       ),
     );
     getIt.registerLazySingleton<SearchResultCubit>(
       () => SearchResultCubit(
         searchProductsV2: getIt(),
-        searchProductsByLicensePlate: getIt(),
-        searchProductsByVehicle: getIt(),
         searchProductsByCategory: getIt(),
         searchProductsByBrand: getIt(),
         searchProductsByPromotions: getIt(),
@@ -199,7 +166,6 @@ class ProductDependecyInjection implements DependencyInjection {
         carouselController: CarouselSliderController(),
         formKey: GlobalKey<FormState>(),
         getProductLastPrice: getIt(),
-        getProductApplications: getIt(),
         retrieveActiveOrder: getIt(),
         retrieveActiveOrderItems: getIt(),
         upsertActiveOrderItems: getIt(),

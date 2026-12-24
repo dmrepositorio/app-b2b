@@ -8,7 +8,7 @@ import 'package:app_jspecas/core/ui/social_ui.dart';
 // Project imports:
 import 'package:jslabs_theme/themes/theme.dart';
 
-/// Layout compartilhado do fluxo de vendas (placa → peças → pedido) no shell Gilliard.
+/// Layout compartilhado do fluxo de vendas no shell Gilliard.
 class SellerFlowScaffold extends StatelessWidget {
   final String title;
   final String? subtitle;
