@@ -1,4 +1,5 @@
 // Flutter imports:
+import 'package:app_jspecas/core/config/marca.dart';
 import 'package:app_jspecas/core/checkout/checkout_dependecy_injection.dart';
 import 'package:app_jspecas/core/messenger/messenger_providers.dart';
 import 'package:app_jspecas/core/presentation/bloc/theme/theme_cubit.dart';
@@ -117,7 +118,7 @@ class App extends StatelessWidget {
         child: BlocBuilder<ThemeCubit, ThemeState>(builder: (context, state) {
           return MaterialApp.router(
               scrollBehavior: CustomScrollBehavior(),
-              title: 'Força de Vendas | Social Distribuidora',
+              title: 'Força de Vendas | ${Marca.nomeCompleto}',
               routerConfig: getIt<GoRouter>(),
               builder: (context, child) =>
                   AtualizacaoGate(child: child ?? const SizedBox.shrink()),

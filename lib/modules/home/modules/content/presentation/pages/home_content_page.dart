@@ -1,4 +1,4 @@
-
+import 'package:app_jspecas/core/config/marca.dart';
 import 'package:app_jspecas/core/config/dependecy_injection.dart';
 import 'package:app_jspecas/core/ui/social_ui.dart';
 import 'package:jslabs_theme/themes/theme.dart';
@@ -73,7 +73,7 @@ class HomeContentPage extends StatelessWidget {
                         soSocialMark(),
                         const Gap(22),
                         const Text(
-                          'Bem-vindo(a) à Força de Vendas Social.',
+                          'Bem-vindo(a) à Força de Vendas ${Marca.nome}.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontFamily: soFontFamily,

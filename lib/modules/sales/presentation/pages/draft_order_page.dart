@@ -8,6 +8,7 @@ import 'package:gap/gap.dart';
 import 'package:intl/intl.dart';
 
 // Project imports:
+import 'package:app_jspecas/core/config/marca.dart';
 import 'package:app_jspecas/core/config/dependecy_injection.dart';
 import 'package:app_jspecas/core/data/datasources/rest_client.dart';
 import 'package:app_jspecas/core/errors/exceptions.dart';
@@ -2057,7 +2058,7 @@ class _OpcaoEntregaTile extends StatelessWidget {
     final fob = o.cifFob == 'F';
     final selo = switch (o.cifFob) {
       'C' => const SoBadge(
-          label: 'CIF · Social paga',
+          label: 'CIF · ${Marca.nome} paga',
           background: Color(0xFFE3F4EA),
           foreground: SoColor.success,
         ),
@@ -2489,7 +2490,7 @@ double _freteCobrado(double valor, String? cifFob) =>
 /// Rodapé: valor e quem paga, ex. "R$ 79,95 · por sua conta (FOB)".
 String _resumoFrete(double valor, String? cifFob) => switch (cifFob) {
       'F' => '${_valorFrete(valor, cifFob)} · por sua conta (FOB)',
-      'C' => '${_valorFrete(valor, cifFob)} · por conta da Social (CIF)',
+      'C' => '${_valorFrete(valor, cifFob)} · por conta da ${Marca.nome} (CIF)',
       _ => _valorFrete(valor, cifFob),
     };
 

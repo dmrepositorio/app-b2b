@@ -341,13 +341,13 @@ class _CustomersListPageState extends State<CustomersListPage> {
                 padding:
                     EdgeInsets.only(bottom: sellerNavFabBottomInset(context)),
                 child: DecoratedBox(
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                        color: Color(0x66F26A1B),
+                        color: SoColor.primary.withValues(alpha: .4),
                         blurRadius: 24,
-                        offset: Offset(0, 10),
+                        offset: const Offset(0, 10),
                       ),
                     ],
                   ),
@@ -429,9 +429,9 @@ class _CustomersListPageState extends State<CustomersListPage> {
                           onRefresh: () => _loadPage(reset: true),
                           child: ListView.separated(
                             controller: _scrollController,
-                            padding:
-                                EdgeInsets.fromLTRB(20, 14, 20, bottomPad),
-                            itemCount: _customers.length + (_isLoadingMore ? 1 : 0),
+                            padding: EdgeInsets.fromLTRB(20, 14, 20, bottomPad),
+                            itemCount:
+                                _customers.length + (_isLoadingMore ? 1 : 0),
                             separatorBuilder: (_, __) => const Gap(10),
                             itemBuilder: (context, index) {
                               if (index >= _customers.length) {

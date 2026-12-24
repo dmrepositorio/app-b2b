@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'package:app_jspecas/core/config/marca.dart';
 import 'package:app_jspecas/core/ui/social_ui.dart';
 
 /// Splash do design: marca no fundo escuro com o brilho laranja, barra de
@@ -84,9 +85,10 @@ class _Splash extends StatelessWidget {
     return ColoredBox(
       color: SoColor.dark,
       child: Stack(
+        fit: StackFit.expand,
         children: [
           // Brilho laranja que sai da direita, como no design.
-          const Positioned(
+          Positioned(
             right: -120,
             top: 120,
             child: SizedBox(
@@ -96,8 +98,11 @@ class _Splash extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: RadialGradient(
-                    colors: [Color(0x47F26A1B), Color(0x00F26A1B)],
-                    stops: [0, .7],
+                    colors: [
+                      SoColor.primary.withValues(alpha: .28),
+                      SoColor.primary.withValues(alpha: 0),
+                    ],
+                    stops: const [0, .7],
                   ),
                 ),
               ),
@@ -147,7 +152,7 @@ class _Splash extends StatelessWidget {
                       ),
                       const SizedBox(height: 14),
                       const Text(
-                        'Entrega para o varejo em todo o Brasil',
+                        Marca.frase,
                         style: TextStyle(
                           fontFamily: soFontFamily,
                           fontSize: 12,

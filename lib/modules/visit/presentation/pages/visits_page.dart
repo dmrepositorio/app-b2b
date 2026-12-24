@@ -227,15 +227,16 @@ class _VisitsPageState extends State<VisitsPage> {
       floatingActionButton: widget.embeddedInSellerShell
           ? null
           : Padding(
-              padding: EdgeInsets.only(bottom: sellerNavFabBottomInset(context)),
+              padding:
+                  EdgeInsets.only(bottom: sellerNavFabBottomInset(context)),
               child: DecoratedBox(
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: Color(0x66F26A1B),
+                      color: SoColor.primary.withValues(alpha: .4),
                       blurRadius: 24,
-                      offset: Offset(0, 10),
+                      offset: const Offset(0, 10),
                     ),
                   ],
                 ),

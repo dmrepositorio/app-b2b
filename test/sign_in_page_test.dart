@@ -1,3 +1,4 @@
+import 'package:app_jspecas/core/config/marca.dart';
 import 'package:app_jspecas/modules/auth/presentation/bloc/sign_in_cubit.dart';
 import 'package:app_jspecas/modules/auth/presentation/bloc/sign_in_states.dart';
 import 'package:app_jspecas/modules/auth/presentation/pages/sign_in_page.dart';
@@ -81,7 +82,7 @@ void main() {
   testWidgets('tela unica com hero e formulario do design', (tester) async {
     await boot(tester);
 
-    expect(find.text('Peças & Acessórios'), findsOneWidget);
+    expect(find.text(Marca.ramo), findsOneWidget);
     expect(find.text('Força de Vendas'), findsOneWidget);
     expect(find.text('FORÇA DE VENDAS'), findsOneWidget);
     expect(find.text('Pedidos e carteira\nna palma da mão.'), findsOneWidget);
@@ -91,7 +92,7 @@ void main() {
     expect(find.text('Sou vendedor(a)'), findsOneWidget);
     expect(find.text('Esqueci a senha'), findsOneWidget);
     expect(find.text('Criar conta PJ'), findsOneWidget);
-    expect(find.text('0800 595 010', skipOffstage: false), findsOneWidget);
+    expect(find.text(Marca.telefone, skipOffstage: false), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await saveFlowShot(tester, 'login');
