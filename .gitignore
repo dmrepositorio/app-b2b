@@ -51,6 +51,3 @@ app.*.map.json
 env.json
 
 pubspec.lock
-
-# ai-memory (config local)
-.ai-memory.toml
